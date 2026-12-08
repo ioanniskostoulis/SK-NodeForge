@@ -1,6 +1,9 @@
 # Changelog
 
-## 2.0.19
+## 2.1.0
+
+- On forge-shell 2.7.28. The Terminal has no Clear button; type `clear` to empty it.
+- On Windows, the menu bar is the window's title bar again: drag it to move the window. The window now also gets the shell's other desktop behaviour, such as the native menu on macOS.
 
 ## 2.0.18
 
