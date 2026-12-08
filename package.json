@@ -1,7 +1,7 @@
 {
   "name": "nodeforge",
   "productName": "SK NodeForge",
-  "version": "2.0.17",
+  "version": "2.0.18",
   "description": "Circuit simulator for macOS and Windows, a TypeScript port of CircuitJS1",
   "license": "GPL-2.0-or-later",
   "author": "Ioannis Kostoulis",

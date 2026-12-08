@@ -19,7 +19,7 @@ export const STANDARD: StandardAction[] = [
   "file.new", "file.newWindow", "file.open", "file.save", "file.saveAs", "file.close",
   "app.settings",
   "edit.undo", "edit.redo", "edit.cut", "edit.copy", "edit.paste", "edit.duplicate", "edit.delete", "edit.selectAll",
-  "view.zoomIn", "view.zoomOut", "view.fit", "view.actualSize", "view.inspector", "view.bottomPanel", "tab.next", "tab.prev",
+  "view.zoomIn", "view.zoomOut", "view.fit", "view.actualSize", "view.inspector", "view.bottomPanel",
   "about", "about.whatsNew", "about.shortcuts", "about.licenses",
 ];
 export const isStandardAction = (id: string): id is StandardAction => (STANDARD_ACTIONS as readonly string[]).includes(id) && STANDARD.includes(id as StandardAction);
