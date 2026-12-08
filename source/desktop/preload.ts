@@ -1,4 +1,4 @@
-// Electron preload: exposes `window.nodeforge` (see source/app/bridge.ts) to the interface.
+// Electron preload: exposes `window.forge`, the shell's desktop bridge, and `window.nodeforge` (see source/app/bridge.ts) to the interface.
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 
 import { contextBridge, ipcRenderer, webUtils } from "electron";
@@ -24,4 +24,7 @@ const bridge: DesktopBridge = {
   },
 };
 
+// `window.forge` is the shell's: createApp finds the desktop through it (the drawn Windows title bar, the native macOS
+// menu, updates), as in LabForge and PlotForge; `window.nodeforge` keeps NodeForge's own calls.
+contextBridge.exposeInMainWorld("forge", bridge);
 contextBridge.exposeInMainWorld("nodeforge", bridge);
