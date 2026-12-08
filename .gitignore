@@ -1,0 +1,22 @@
+node_modules/
+build/
+.DS_Store
+
+# local tool files
+.claude/
+.vscode/
+.repowise/
+AGENTS.md
+# official CircuitJS recordings (61 MB; regenerate with scripts/oracle.mjs)
+/tests/oracle/recordings/
+
+# machine-specific configuration
+.env
+.env.local
+.env.*.local
+
+# component-gallery inspection views and scratch circuits
+tests/components/_*
+
+# forge-shell comes from the npm registry (package.json); never commit a packed shell archive
+*.tgz
