@@ -13,6 +13,7 @@ import { pathToFileURL } from "node:url";
 import type { ModelCheckResult, OpenedFile } from "../app/bridge";
 import type { MenuNode } from "../app/menus";
 import { createNativeMenuTemplate } from "forge-shell/desktop/native-menu";
+import { appWindows, installSettingsWindow, ownerWindow, sendMenuCommand } from "forge-shell/desktop/settings-window";
 import { pinSettingsFolder } from "forge-shell/desktop/settings-folder";
 import { sharedSettingsArgument, storedAppearance } from "forge-shell/desktop/shared-settings-file";
 import { openSplash, SPLASH_STEPS, type SplashElectron, type SplashHandle } from "forge-shell/desktop/splash";
@@ -63,7 +64,7 @@ function readFiles(paths: string[]): OpenedFile[] {
 function openFiles(paths: string[]): void {
   const files = readFiles(paths);
   if (!files.length) return;
-  const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+  const win = ownerWindow(BrowserWindow.getFocusedWindow()) ?? appWindows(BrowserWindow.getAllWindows())[0];
   if (win) {
     win.webContents.send("openFiles", writes.opened(win.webContents.id, files));
     if (win.isMinimized()) win.restore();
@@ -109,14 +110,11 @@ function openWindow(files: OpenedFile[] = []): void {
   win.on("closed", () => {
     writes.forget(id);
     exportIpc.forget(id);
-    if (windows.closed(id, BrowserWindow.getAllWindows().length)) app.quit();
+    if (windows.closed(id, appWindows(BrowserWindow.getAllWindows()).length)) app.quit();
     for (const child of checks.get(id) ?? []) child.kill();
   });
-  // links (About window credits) open in the browser
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
-    return { action: "deny" };
-  });
+  // Settings opens in a window of its own; links (About window credits) open in the browser.
+  installSettingsWindow(win, { platform: process.platform, ipc: ipcMain, screen, boundsFile: join(app.getPath("userData"), "settings-window.json"), openExternal: (url) => void shell.openExternal(url) });
   // A panel selection and a launch capture are used by desktop smoke checks.
   const requestedPanel = process.env.FORGE_PANEL ?? process.env.NODEFORGE_PANEL;
   const panel = requestedPanel ? `?panel=${encodeURIComponent(requestedPanel)}` : "";
@@ -146,7 +144,7 @@ function installMenu(nodes: MenuNode[]): void {
     productName: forgeConfig.identity.productName,
     isMac,
     isPackaged: app.isPackaged,
-    onCommand: (id, win) => (win as BrowserWindow | undefined)?.webContents.send("command", id),
+    onCommand: (id, win) => sendMenuCommand(win as BrowserWindow | undefined, id),
   });
   Menu.setApplicationMenu(Menu.buildFromTemplate(template as MenuItemConstructorOptions[]));
 }
@@ -156,9 +154,11 @@ function installMenu(nodes: MenuNode[]): void {
 const shellIpcOptions = {
   windows,
   windowFor: (event: { sender: { id: number } }) => BrowserWindow.fromWebContents(event.sender as Electron.WebContents),
-  focusedWindow: () => BrowserWindow.getFocusedWindow(),
+  focusedWindow: () => ownerWindow(BrowserWindow.getFocusedWindow()),
   installMenu,
   newWindow: () => openWindow(),
+  // the region Settings › General › Formats follows when a format is System
+  systemLocale: () => app.getSystemLocale(),
   canWriteFile: (event: { sender: { id: number } }, path: string) => writes.allows(event.sender.id, path),
   writeFile: (path: string, text: string) => writeFile(path, text, "utf8"),
   // File › Open recent keeps its own list; this adds the file to the Dock menu and Jump Lists too
@@ -306,7 +306,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 app.on("second-instance", (_e, argv, cwd) => {
   const files = argFiles(argv.slice(1), cwd);
   if (files.length) openFiles(files);
-  else BrowserWindow.getAllWindows()[0]?.focus();
+  else appWindows(BrowserWindow.getAllWindows())[0]?.focus();
 });
 
 // macOS: files opened from Finder (before or after launch)
@@ -332,7 +332,7 @@ app.whenReady().then(() => {
 });
 
 app.on("activate", () => {
-  if (BrowserWindow.getAllWindows().length === 0) openWindow();
+  if (appWindows(BrowserWindow.getAllWindows()).length === 0) openWindow();
 });
 
 app.on("before-quit", () => {

@@ -7,6 +7,7 @@
 
 import { setButtonIcon, setButtonLabel } from "forge-shell/app";
 import { setButtonState } from "forge-shell/app/controls";
+import { numberText } from "forge-shell/app/formats";
 import type { InspectorParts, RowPart, SectionPart } from "forge-shell/app/parts";
 import { setTip } from "forge-shell/app/tips";
 import { spiceModelOf, WireElm } from "../engine";
@@ -227,6 +228,7 @@ export class Inspector {
       this.revision, idOf(model), selected ? idOf(selected) : "-", host.circuitName(), settings.solver, settings.temperatureUnit,
       model.circuit.options.startupRamp > 0, model.tolerance.enabled,
       selected ? model.sliders.filter((slider) => slider.elm === selected).length : 0, hasPartSlider(selected),
+      numberText("0.5"), // the number format, for the drop-down's labels
     ].join("|");
   }
 
@@ -399,7 +401,7 @@ export class Inspector {
       }, "NodeForge controls the step by its error. CircuitJS uses fixed steps, as the original does."),
     ];
     if (accurate) {
-      rows.push(choiceRow("Relative tolerance", String(settings.relTol), RELTOL_CHOICES.map(([v, text]): Choice => [String(v), text]),
+      rows.push(choiceRow("Relative tolerance", String(settings.relTol), RELTOL_CHOICES.map(([v, text]): Choice => [String(v), numberText(text)]),
         (v) => updateSettings({ relTol: Number(v) }), "Set the solver's relative error tolerance. Smaller values require more computation."));
     }
     // stored in °C; shown and typed in the app's unit (°C, °F or K; a typed suffix wins)

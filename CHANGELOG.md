@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.0
+
+- On forge-shell 2.7.34. On the desktop, Settings opens in a window of its own.
+- Numbers and dates in the interface follow Settings › General › Formats. Schematics, plots, the Terminal, Messages and saved files keep the decimal point.
+
 ## 2.1.0
 
 - On forge-shell 2.7.28. The Terminal has no Clear button; type `clear` to empty it.

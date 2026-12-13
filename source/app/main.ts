@@ -47,6 +47,7 @@ import { prepareSwitch, switchState } from "./console-switch";
 import { type MessageKind } from "./messages";
 import { validateName } from "forge-shell/app/rename";
 import { createHoverDetails } from "forge-shell/app/hover-details";
+import { numberText } from "forge-shell/app/formats";
 import { consoleTabCommand } from "forge-shell/app/console-tabs";
 import { createTextInputState } from "forge-shell/app/text-input";
 import { createApp, type ForgeApp } from "forge-shell/app/create-app";
@@ -1730,6 +1731,9 @@ async function main(): Promise<void> {
   }
   let lastConditions = 0;
 
+  /** A readout's numbers in the format of Settings › General; a part number such as 1N4148 is left as it is. */
+  const inNumberFormat = (line: string): string => line.replace(/(?<![\p{L}\d._])\d+(?:\.\d+)?(?![\p{L}\d])/gu, (number) => numberText(number));
+
   /** The part or wire under the pointer, or else the selection, described once: in the inspector, the status bar's
    * detail and the hover card beside the pointer. A simulation that stopped keeps its reason in the status bar. */
   function showDetails(): void {
@@ -1739,8 +1743,8 @@ async function main(): Promise<void> {
     const hovered = canvas.hover && canvas.pointerClient && !canvas.marquee ? canvas.hover : null;
     const focus = hovered ?? m.selected;
     const lines = focus ? m.infoLines(focus) : m.selection.size > 1 ? [`${m.selection.size} parts selected`] : null;
-    hoverDetails.show(lines, hovered ? canvas.pointerClient! : undefined);
-    inspector.update(si(m.sim.t, "s", true, 4), !hovered && focus !== null);
+    hoverDetails.show(lines?.map(inNumberFormat) ?? null, hovered ? canvas.pointerClient! : undefined);
+    inspector.update(numberText(si(m.sim.t, "s", true, 4)), !hovered && focus !== null);
   }
 
   /** The status bar's part (createApp's `status` hook): the run state and time, a stop's reason, the status flash and the pointer's readouts. */
@@ -1754,7 +1758,7 @@ async function main(): Promise<void> {
     return {
       stateLabel: m.running ? "Running" : "Paused",
       stateColor: stopped ? "var(--error)" : m.running ? "var(--accent-light)" : "var(--text3)",
-      summary: si(m.sim.t, "s", true, 4),
+      summary: numberText(si(m.sim.t, "s", true, 4)),
       detail: stopped ?? "",
       hint: hint.text && now < hint.until ? hint.text : null,
       problemKind: doc.messages.worstUnseen ?? undefined,

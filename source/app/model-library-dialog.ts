@@ -3,6 +3,7 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 
 import { createButton } from "forge-shell/app/builders";
+import { dateText, numberText } from "forge-shell/app/formats";
 import { setTip } from "forge-shell/app/tips";
 import { makeInput } from "forge-shell/app/inputs";
 import { makeButton } from "forge-shell/app/button";
@@ -113,14 +114,14 @@ export function openModelLibrary(): void {
         const name = h("div", "models-name", displayName(m));
         setTip(name, `SPICE name: ${m.name}`);
         const what = h("div", "models-kind", [m.manufacturer, KIND_LABELS[m.kind]].filter(Boolean).join(", "));
-        const specs = h("div", "models-specs", Object.entries(m.specs).map(([k, v]) => `${k} ${v}`).join("   "));
+        const specs = h("div", "models-specs", Object.entries(m.specs).map(([k, v]) => `${k} ${numberText(v)}`).join("   "));
         if (m.description) setTip(specs, m.description);
         const check = h("div", "models-check");
         if (checking.has(m.name)) check.textContent = "checking…";
         else if (m.check?.error != null) {
-          check.textContent = `±${checkPercent(m.check.error)} vs ngspice`;
+          check.textContent = `±${checkPercent(m.check.error).replace(/\d+(?:\.\d+)?/, (n) => numberText(n))} vs ngspice`;
           check.classList.toggle("warning-text", m.check.error > 1);
-          setTip(check, `Checked ${m.check.date}: NodeForge and ngspice on the ${KIND_LABELS[m.kind].toLowerCase()} test circuit, worst difference in waveform shape${m.check.note ?? ""}`);
+          setTip(check, `Checked ${dateText(new Date(`${m.check.date}T00:00:00`))}: NodeForge and ngspice on the ${KIND_LABELS[m.kind].toLowerCase()} test circuit, worst difference in waveform shape${m.check.note ?? ""}`);
         } else if (m.check) {
           check.textContent = "not checked";
           setTip(check, m.check.note ?? "");
