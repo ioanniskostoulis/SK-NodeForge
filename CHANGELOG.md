@@ -1,5 +1,7 @@
 # Changelog
 
+## 2.2.1
+
 ## 2.2.0
 
 - On forge-shell 2.7.34. On the desktop, Settings opens in a window of its own.

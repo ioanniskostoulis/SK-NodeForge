@@ -2,6 +2,7 @@
 import { build } from "esbuild";
 import { spawnSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
+import { runShellChecks } from "forge-shell/checks";
 
 mkdirSync("build/tests", { recursive: true });
 await build({ entryPoints: ["tests/inspector-menu-canvas.ts"], bundle: true, platform: "node", format: "cjs", keepNames: true,
@@ -38,6 +39,7 @@ const runs = [
   ["tests/nfg-format.mjs"],
   ["tests/messages.mjs"],
   ["tests/welcome-menu.mjs"],
+  ["tests/documents-moved.mjs"],
   ["tests/shortcuts.mjs"],
   ["tests/command-syntax.mjs"],
   ["--test", "build/tests/part-placement.cjs"],
@@ -45,9 +47,9 @@ const runs = [
   ["--test", "build/tests/display-options.cjs"],
   ["--test", "build/tests/label-layout.cjs"],
   ["--test", "build/tests/schematic-image.cjs"],
-  ["node_modules/forge-shell/checks/documents.mjs"],
 ];
-let failed = 0;
+// The shell's conformance checks, every one of them, each run as its own process.
+let failed = (await runShellChecks()).length;
 for (const args of runs) {
   const r = spawnSync(process.execPath, args, { stdio: "inherit" });
   if (r.status !== 0) { failed++; console.error(`FAILED: node ${args.join(" ")}`); }

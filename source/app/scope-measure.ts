@@ -1,5 +1,6 @@
 // Scope measurements: which there are, which a scope shows, and how each is worked out from the
 // recorded cells of a window (the visible one, the stretch between cursors A and B, or whole cycles).
+import { numberText } from "forge-shell/app/formats";
 import { ScopeFlag } from "../engine";
 import { si } from "./format";
 import type { ScopeRuntime } from "./model";
@@ -231,7 +232,9 @@ export function phase(rises: number[], refRises: number[], refPeriod: number): {
 /** The legend text of a trace's measurements, in MEASURES order ("max 10 V  f 52 Hz…"). */
 export function measurementText(scope: ScopeRuntime, m: Measured, unit: string, extra: { phase?: { degrees: number; delay: number } | null; efficiency?: number | null }): string {
   const parts: string[] = [];
-  const val = (x: number, u: string) => Number.isFinite(x) ? si(x, u, true, 4) : "–";
+  // every number of the legend in the format of Settings › General
+  const val = (x: number, u: string) => Number.isFinite(x) ? numberText(si(x, u, true, 4)) : "–";
+  const fixed = (x: number, unit: string) => numberText(`${x.toFixed(1)}${unit}`);
   const energyUnit = unit === "W" ? "J" : `${unit}·s`;
   for (const def of MEASURES) {
     if (!measureOn(scope, def.key)) continue;
@@ -242,18 +245,18 @@ export function measurementText(scope: ScopeRuntime, m: Measured, unit: string, 
       case "p2p": text = val(m.max - m.min, unit); break;
       case "average": text = val(m.avg, unit); break;
       case "rms": text = val(m.rms, unit); break;
-      case "overshoot": text = Number.isFinite(m.overshoot) ? `${(m.overshoot * 100).toFixed(1)}%` : "–"; break;
+      case "overshoot": text = Number.isFinite(m.overshoot) ? fixed(m.overshoot * 100, "%") : "–"; break;
       case "frequency": text = m.period > 0 ? val(1 / m.period, "Hz") : "–"; break;
       case "period": text = val(m.period, "s"); break;
-      case "duty": text = Number.isFinite(m.duty) ? `${(m.duty * 100).toFixed(1)}%` : "–"; break;
+      case "duty": text = Number.isFinite(m.duty) ? fixed(m.duty * 100, "%") : "–"; break;
       case "width": text = val(m.width, "s"); break;
       case "rise": text = val(m.rise, "s"); break;
       case "fall": text = val(m.fall, "s"); break;
       // phase and efficiency only where there's something to compare with
-      case "phase": text = extra.phase === undefined ? null : extra.phase ? `${extra.phase.degrees.toFixed(1)}° (${si(extra.phase.delay, "s", true, 3)})` : "–"; break;
+      case "phase": text = extra.phase === undefined ? null : extra.phase ? `${fixed(extra.phase.degrees, "°")} (${numberText(si(extra.phase.delay, "s", true, 3))})` : "–"; break;
       case "energy": text = val(m.energy, energyUnit); break;
       case "cycleenergy": text = val(m.cycleEnergy, energyUnit); break;
-      case "efficiency": text = extra.efficiency === undefined ? null : extra.efficiency !== null && Number.isFinite(extra.efficiency) ? `${(extra.efficiency * 100).toFixed(1)}%` : "–"; break;
+      case "efficiency": text = extra.efficiency === undefined ? null : extra.efficiency !== null && Number.isFinite(extra.efficiency) ? fixed(extra.efficiency * 100, "%") : "–"; break;
       default: text = null;
     }
     if (text !== null) parts.push(`${def.short} ${text}`);

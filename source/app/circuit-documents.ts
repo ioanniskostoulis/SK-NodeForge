@@ -122,6 +122,14 @@ export function circuitDocuments(host: CircuitDocumentsHost): Omit<AppDocuments<
 
     save: async (doc, as, reason) => { await save(doc, as, reason); },
 
+    moved(doc, path) {
+      doc.path = path;
+      if (path) {
+        doc.name = baseName(path);
+        doc.circuitTitle = null;
+      } else doc.dirty = true;
+    },
+
     async close(doc) {
       if (hasWork(doc)) {
         const choice = await askToSave(doc.name);

@@ -58,6 +58,8 @@ export interface Pen {
   theme: Theme;
   /** Line width in world units, at least one device pixel. */
   lw(w: number): number;
+  /** A reading as the sheet writes its numbers; without it, as it is. */
+  written?(text: string): string;
   stroke(pts: P[], color: string, width: number): void;
   /** Record a visible electrical lead for current markers and crossing bridges. */
   onLead?(elm: CircuitElm, terminal: number, a: P, b: P): void;
@@ -276,6 +278,10 @@ class Symbols {
     ctx.stroke();
   }
 
+  private written(text: string): string {
+    return this.pen.written?.(text) ?? text;
+  }
+
   /** Plain text (no halo), for text inside symbol outlines. */
   private label(s: string, p: P, px: number, align: CanvasTextAlign = "center", baseline: CanvasTextBaseline = "middle", color = this.ink, weight = 400): void {
     const { ctx } = this.pen;
@@ -368,7 +374,7 @@ class Symbols {
   }
 
   output(e: OutputElm): void {
-    const s = e.showsVoltage ? si(e.volts[0], "V") : "out";
+    const s = e.showsVoltage ? this.written(si(e.volts[0], "V")) : "out";
     const px = 12;
     const w = this.textWidth(s, px, 600);
     const lead = lerp(e.point1, e.point2, Math.max(0, 1 - (w / 2 + 8) / e.dn));
@@ -1251,13 +1257,13 @@ class Symbols {
     // current path straight through, voltage sense on the other side
     this.wire(e, 2, e.inner[2], e.inner[3]);
     if (e.rect.length === 4) this.seg([...e.rect, e.rect[0]]);
-    this.label(si(e.reading, "W"), e.center, 11, "center", "middle", this.ink, 600);
+    this.label(this.written(si(e.reading, "W")), e.center, 11, "center", "middle", this.ink, 600);
   }
 
   testPoint(e: TestPointElm): void {
     const T = TestPointElm;
     const v = e.meterValue(e.meter);
-    const s = e.meter === T.TP_BIN ? String(v) : e.meter === T.TP_DUT ? v.toFixed(3) : si(v, ["V", "V", "V", "V", "V", "", "Hz", "s", "s", "", "V"][e.meter] ?? "V");
+    const s = this.written(e.meter === T.TP_BIN ? String(v) : e.meter === T.TP_DUT ? v.toFixed(3) : si(v, ["V", "V", "V", "V", "V", "", "Hz", "s", "s", "", "V"][e.meter] ?? "V"));
     const lead = lerp(e.point1, e.point2, Math.max(0, 1 - 12 / e.dn));
     this.wire(e, 0, e.point1, lead);
     this.pen.text(e.label, e.point2, font(11, 600), this.pen.inked(this.pen.theme.designatorText), "center", "bottom");

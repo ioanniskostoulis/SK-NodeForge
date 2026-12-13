@@ -7,7 +7,7 @@ import {
   InductorElm, junctionTemperature, MosfetElm, PlaceholderElm, ProbeElm, RailElm, ResistorElm, RoutedWireElm, type ScopeElm,
   SwitchElm, VoltageElm, Waveform, WireElm, ZenerElm,
 } from "../engine";
-import { si } from "./format";
+import { si, writtenNumbers } from "./format";
 import { chevronPoints, markerMetrics, pathSegments, steadyMarkers, type VisibleLead } from "./current-flow";
 import { arrow, dist, frame, inductorCurves, lerp, type P, perp, perpPoint, readingOrder, unit } from "./geom";
 import { traceSmoothCurve } from "./curves";
@@ -187,6 +187,9 @@ export class SchematicRenderer {
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   }
 
+  /** A value or reading in the chosen number format on the sheet; an exported image keeps the decimal point. */
+  private written = (text: string): string => this.plot ? text : writtenNumbers(text);
+
   /** Take the canvas, view and theme a drawing (or a measure of one) is made with. */
   private prepare(ctx: CanvasRenderingContext2D, vp: Viewport, theme: Theme): void {
     this.ctx = this.plot ? plotLettering(ctx, this.plot.labelFamily) : ctx;
@@ -200,6 +203,7 @@ export class SchematicRenderer {
       theme,
       gridSize: this.model.circuit.options.smallGrid ? 8 : 16,
       lw: (w) => this.lw(w),
+      written: this.written,
       stroke: (pts, color, width) => this.stroke(pts, color, width),
       onLead: (_, terminal, a, b) => this.currentLeads.push({ terminal, a, b }),
       fill: (pts, color) => this.fill(pts, color),
@@ -528,7 +532,7 @@ export class SchematicRenderer {
       this.stroke(perp(e.point1, l1, 1, 8), ink, BODY + 0.5);
       // a rail being placed isn't attached to a simulator yet: show its DC value
       const v = e.sim ? e.getVoltage() : e.maxVoltage + e.bias;
-      this.text((v > 0 ? "+" : "") + si(v, "V"), e.point2, DESIGNATOR_FONT, this.inked(this.theme.designatorText), "center", "middle");
+      this.text((v > 0 ? "+" : "") + this.written(si(v, "V")), e.point2, DESIGNATOR_FONT, this.inked(this.theme.designatorText), "center", "middle");
     } else {
       this.sourceCircle(e.point2, e, [e.point1, e.point2], ink);
     }
@@ -873,8 +877,8 @@ export class SchematicRenderer {
       const mark = markState(model.selection.has(ce), ce === hover);
       const desColor = markInk(ce instanceof PlaceholderElm ? this.theme.unsupportedText : this.theme.designatorText, mark, { pick: this.theme.accent });
       // live text (a probe's reading, a wire's readout) placed with the layout, its text as of now
-      const live = ce instanceof WireElm ? wireReadout(ce)
-        : ce instanceof ProbeElm && ce.hasFlag(ProbeElm.FLAG_SHOWVOLTAGE) ? probeReading(ce) : null;
+      const live = ce instanceof WireElm ? wireReadout(ce, this.written)
+        : ce instanceof ProbeElm && ce.hasFlag(ProbeElm.FLAG_SHOWVOLTAGE) ? probeReading(ce, this.written) : null;
       for (const l of labels) {
         if (l.kind === "readout") {
           if (live) this.text(live, l, vFont, markInk(this.theme.valueText, mark, { pick: this.theme.accent }), l.align, "top");
@@ -900,14 +904,14 @@ export class SchematicRenderer {
     const measure = (text: string, kind: LabelKind, reserve = false): LabelLine => {
       ctx.font = this.labelFont(kind === "readout" ? "value" : kind, k);
       // a live reading keeps room for a longer number than it shows now
-      const w = Math.max(ctx.measureText(text).width, reserve ? ctx.measureText(text.replace(/[−-]?\d+(\.\d+)?/g, "−888.8")).width : 0);
+      const w = Math.max(ctx.measureText(text).width, reserve ? ctx.measureText(text.replace(/[−-]?\d+([.,]\d+)*/g, "−888.8")).width : 0);
       return { text, kind, w, h: LINE_HEIGHT[kind] * k };
     };
     const groups: LabelGroup<CircuitElm>[] = [];
     for (const ce of model.circuit.elements) {
       if (ce instanceof WireElm) {
         // an image has no live readouts
-        const text = this.plot ? null : wireReadout(ce);
+        const text = this.plot ? null : wireReadout(ce, this.written);
         if (!text) continue;
         const points = ce instanceof RoutedWireElm && ce.routePoints?.length ? ce.routePoints : [ce.point1, ce.point2];
         groups.push({ owner: ce, lines: [measure(text, "readout", true)], anchor: { kind: "wire", points } });
@@ -915,7 +919,7 @@ export class SchematicRenderer {
       }
       if (!(ce.dn > 0)) continue;
       const des = model.designator(ce);
-      const val = settings.showValues ? model.valueLabel(ce) : null;
+      const val = settings.showValues ? model.valueLabel(ce, this.written) : null;
       const typeName = ce instanceof PlaceholderElm ? ce.typeName : null;
       const top = des ? (typeName ? `${des} ${typeName}` : des) : typeName;
       const live = ce instanceof ProbeElm && ce.hasFlag(ProbeElm.FLAG_SHOWVOLTAGE);

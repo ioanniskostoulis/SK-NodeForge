@@ -77,7 +77,7 @@
       "iconInk": "#7288e8",
       "role": "Editor",
       "typeIdentifier": "com.nodeforge.circuit",
-      "conformsTo": ["public.json"],
+      "conformsTo": ["public.data"],
       "mimeType": "application/vnd.nodeforge.circuit+json"
     },
     "splash": {

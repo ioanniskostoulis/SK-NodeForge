@@ -24,12 +24,16 @@ import { documentArguments, readOpenedFiles, WriteApprovals } from "forge-shell/
 import { registerShellMainIpc } from "forge-shell/desktop/ipc-main";
 import { registerUpdater } from "forge-shell/desktop/updater";
 import { registerExportIpc } from "forge-shell/desktop/export-main";
+import { rememberFolders } from "forge-shell/desktop/dialog-folders";
+import { registerRecentFilesIpc } from "forge-shell/desktop/recent-files";
 import { EXPORT_FORMATS } from "../app/export-formats";
 import forgeConfig from "../../forge.config.json";
 
 const isMac = process.platform === "darwin";
 const devUrl = !app.isPackaged ? process.env.FORGE_DEV_URL ?? process.env.NODEFORGE_DEV_URL : undefined;
 pinSettingsFolder(app, forgeConfig.identity.name, !!devUrl);
+// File dialogs open in the folder each was last used in, after a restart too.
+const dialogs = rememberFolders(dialog, { file: join(app.getPath("userData"), "dialog-folders.json") });
 const verificationEnv = () => ({
   ...process.env,
   ELECTRON_RUN_AS_NODE: "1",
@@ -165,6 +169,9 @@ const shellIpcOptions = {
   addRecentDocument: (path: string) => app.addRecentDocument(path),
 };
 registerShellMainIpc(ipcMain, shellIpcOptions);
+// File › Open recent follows a circuit renamed in its folder and drops one moved away or deleted; open circuits
+// follow their files too, and a window keeps its right to write one under the new path.
+registerRecentFilesIpc(ipcMain, { file: join(app.getPath("userData"), "recent-files.json"), approvals: writes });
 // Exports (CircuitJS XML and text, SPICE, scope CSV): the shell's export dialog, folder dialog and guarded binary
 // writes; an export never writes a circuit file or an original.
 const exportIpc = registerExportIpc(ipcMain, {
@@ -172,13 +179,13 @@ const exportIpc = registerExportIpc(ipcMain, {
   ignoreCase: process.platform !== "linux",
   saveDialog: async (event, options) => {
     const win = BrowserWindow.fromWebContents(event.sender as Electron.WebContents);
-    const result = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+    const result = win ? await dialogs.showSaveDialog(win, options) : await dialogs.showSaveDialog(options);
     return result.canceled || !result.filePath ? null : result.filePath;
   },
   folderDialog: async (event, options) => {
     const win = BrowserWindow.fromWebContents(event.sender as Electron.WebContents);
     const settings = { ...options, properties: ["openDirectory", "createDirectory"] as ("openDirectory" | "createDirectory")[] };
-    const result = win ? await dialog.showOpenDialog(win, settings) : await dialog.showOpenDialog(settings);
+    const result = win ? await dialogs.showOpenDialog(win, settings) : await dialogs.showOpenDialog(settings);
     return result.canceled ? null : result.filePaths[0] ?? null;
   },
   readdir: (folder) => readdir(folder),
@@ -194,7 +201,7 @@ if (repository && app.isPackaged) registerUpdater(ipcMain, { repository, executa
 registerTitleBarIpc(ipcMain, (event) => BrowserWindow.fromWebContents(event.sender as Electron.WebContents), nativeTheme);
 ipcMain.handle("openFileDialog", async (e) => {
   const win = BrowserWindow.fromWebContents(e.sender) ?? undefined;
-  const r = await dialog.showOpenDialog(win!, {
+  const r = await dialogs.showOpenDialog(win!, {
     title: "Open Circuit",
     filters: [{ name: "Circuits", extensions: ["nfg", "txt", "xml", "circuitjs"] }, { name: "All Files", extensions: ["*"] }],
     properties: ["openFile", "multiSelections"],
@@ -207,7 +214,7 @@ ipcMain.handle("openFileDialog", async (e) => {
 // Save (and `export nfg`): circuits are saved as .nfg; every other format is an export, through the export IPC above.
 ipcMain.handle("saveDialog", async (e, defaultName: string) => {
   const win = BrowserWindow.fromWebContents(e.sender) ?? undefined;
-  const r = await dialog.showSaveDialog(win!, {
+  const r = await dialogs.showSaveDialog(win!, {
     title: "Save Circuit",
     defaultPath: defaultName,
     filters: [{ name: "NodeForge Circuit", extensions: ["nfg"] }],
@@ -253,7 +260,7 @@ ipcMain.handle("models:load", async () => {
 ipcMain.handle("models:save", (_e, json: string) => writeFile(modelsFile(), json, "utf8"));
 ipcMain.handle("models:open", async (e) => {
   const win = BrowserWindow.fromWebContents(e.sender) ?? undefined;
-  const r = await dialog.showOpenDialog(win!, {
+  const r = await dialogs.showOpenDialog(win!, {
     title: "Import SPICE Models",
     filters: [
       { name: "SPICE models", extensions: ["lib", "mod", "spi", "sp", "cir", "sub", "model", "txt", "inc", "ckt"] },

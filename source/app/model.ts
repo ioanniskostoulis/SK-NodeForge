@@ -1663,41 +1663,43 @@ export class SimulationModel {
   }
 
   /** Short value label shown on the schematic. */
-  valueLabel(ce: CircuitElm): string | null {
-    if (ce instanceof OhmMeterElm) return Number.isFinite(ce.resistance) ? si(ce.resistance, "Ω") : "∞";
-    if (ce instanceof ResistorElm) return si(ce.resistance, "Ω");
-    if (ce instanceof CapacitorElm) return si(ce.capacitance, "F");
-    if (ce instanceof InductorElm) return si(ce.inductance, "H");
+  valueLabel(ce: CircuitElm, written: (text: string) => string = (text) => text): string | null {
+    // only what is a number goes through `written`: a model's or a chip's name keeps its digits
+    const v = (x: number, unit: string) => written(si(x, unit));
+    if (ce instanceof OhmMeterElm) return Number.isFinite(ce.resistance) ? v(ce.resistance, "Ω") : "∞";
+    if (ce instanceof ResistorElm) return v(ce.resistance, "Ω");
+    if (ce instanceof CapacitorElm) return v(ce.capacitance, "F");
+    if (ce instanceof InductorElm) return v(ce.inductance, "H");
     if (ce instanceof RailElm) return null;
     if (ce instanceof VoltageElm) {
-      if (ce.waveform === Waveform.dc) return si(ce.maxVoltage + ce.bias, "V");
-      return `${si(ce.maxVoltage, "V")} ${si(ce.frequency, "Hz")}`;
+      if (ce.waveform === Waveform.dc) return v(ce.maxVoltage + ce.bias, "V");
+      return `${v(ce.maxVoltage, "V")} ${v(ce.frequency, "Hz")}`;
     }
-    if (ce instanceof CurrentElm) return si(ce.currentValue, "A");
+    if (ce instanceof CurrentElm) return v(ce.currentValue, "A");
     // a diode or MOSFET: its model's name (it's what the part is; "custom" for its own), none for
     // CircuitJS's plain default (the part's type says it)
-    if (ce instanceof TransistorElm && !spiceModelOf(ce)) return ce.modelName === "default" ? `β ${si(ce.beta, "")}` : ce.modelName;
+    if (ce instanceof TransistorElm && !spiceModelOf(ce)) return ce.modelName === "default" ? `β ${v(ce.beta, "")}` : ce.modelName;
     if (isSpicePart(ce)) return !ce.spiceModel && isPlainCircuitJSModel(ce.modelName) ? null : this.modelLabel(ce);
-    if (ce instanceof FuseElm) return `${si(ce.i2t, "A²s")}`;
-    if (ce instanceof TransistorElm) return ce.modelName === "default" ? `β ${si(ce.beta, "")}` : ce.modelName;
+    if (ce instanceof FuseElm) return `${v(ce.i2t, "A²s")}`;
+    if (ce instanceof TransistorElm) return ce.modelName === "default" ? `β ${v(ce.beta, "")}` : ce.modelName;
     if (ce instanceof BatteryElm) {
       // its voltage and state of charge, each as it's set to show (Show voltage value / Show state of charge)
-      const parts = [ce.hasFlag(BatteryElm.FLAG_SHOW_VOLTAGE) ? si(ce.getVoltageForSoc(ce.soc), "V") : "", ce.hasFlag(BatteryElm.FLAG_SHOW_SOC) ? ce.socText : ""];
+      const parts = [ce.hasFlag(BatteryElm.FLAG_SHOW_VOLTAGE) ? v(ce.getVoltageForSoc(ce.soc), "V") : "", ce.hasFlag(BatteryElm.FLAG_SHOW_SOC) ? written(ce.socText) : ""];
       return parts.filter(Boolean).join(" ") || null;
     }
-    if (ce instanceof LDRElm || ce instanceof ThermistorNTCElm) return si(ce.resistance, "Ω");
-    if (ce instanceof DCMotorElm) return `${Math.round(ce.rpm)} rpm`;
+    if (ce instanceof LDRElm || ce instanceof ThermistorNTCElm) return v(ce.resistance, "Ω");
+    if (ce instanceof DCMotorElm) return written(`${Math.round(ce.rpm)} rpm`);
     if (ce instanceof OpAmpRealElm) return ["LM741", "LM324", "LM324"][ce.modelType] ?? null;
     // and the two halves either side of the wiper (Show values)
     if (ce instanceof PotElm) {
       const r1 = ce.maxResistance * ce.position, r2 = ce.maxResistance * (1 - ce.position);
-      return ce.hasFlag(PotElm.FLAG_SHOW_VALUES) ? `${si(ce.maxResistance, "Ω")} (${si(r1, "Ω")} / ${si(r2, "Ω")})` : si(ce.maxResistance, "Ω");
+      return ce.hasFlag(PotElm.FLAG_SHOW_VALUES) ? `${v(ce.maxResistance, "Ω")} (${v(r1, "Ω")} / ${v(r2, "Ω")})` : v(ce.maxResistance, "Ω");
     }
-    if (ce instanceof TransformerElm) return `${si(ce.inductance, "H")} 1:${si(ce.ratio, "")}`;
-    if (ce instanceof CrystalElm) return si(ce.seriesFrequency, "Hz");
+    if (ce instanceof TransformerElm) return `${v(ce.inductance, "H")} 1:${v(ce.ratio, "")}`;
+    if (ce instanceof CrystalElm) return v(ce.seriesFrequency, "Hz");
     // its reading (Show value; the renderer refreshes it every frame)
-    if (ce instanceof ProbeElm) return ce.hasFlag(ProbeElm.FLAG_SHOWVOLTAGE) ? probeReading(ce) : null;
-    if (ce instanceof LampElm) return si(ce.nom_pow, "W");
+    if (ce instanceof ProbeElm) return ce.hasFlag(ProbeElm.FLAG_SHOWVOLTAGE) ? probeReading(ce, written) : null;
+    if (ce instanceof LampElm) return v(ce.nom_pow, "W");
     if (ce instanceof VCCSElm) return ce.exprString;
     if (ce instanceof CustomCompositeElm) return ce.modelName;
     if (ce instanceof CustomLogicElm) return ce.modelName;
@@ -2056,18 +2058,19 @@ export function unitForEditName(name: string): string {
 }
 
 /** A probe's reading as its meter is set (CircuitJS's ProbeElm.draw). */
-export function probeReading(e: ProbeElm): string {
+export function probeReading(e: ProbeElm, written: (text: string) => string = (text) => text): string {
+  const volts = (v: number) => written(si(v, "V"));
   const M = ProbeElm.Meter;
   switch (e.meter) {
-    case M.rms: return `${si(e.rmsV, "V")} rms`;
-    case M.average: return `${si(e.avgV, "V")} avg`;
-    case M.max: return `${si(e.lastMaxV, "V")} pk`;
-    case M.min: return `${si(e.lastMinV, "V")} min`;
-    case M.p2p: return `${si(e.lastMaxV - e.lastMinV, "V")} p-p`;
+    case M.rms: return `${volts(e.rmsV)} rms`;
+    case M.average: return `${volts(e.avgV)} avg`;
+    case M.max: return `${volts(e.lastMaxV)} pk`;
+    case M.min: return `${volts(e.lastMinV)} min`;
+    case M.p2p: return `${volts(e.lastMaxV - e.lastMinV)} p-p`;
     case M.binary: return String(e.binaryLevel);
-    case M.frequency: return si(e.frequency, "Hz");
-    case M.pulseWidth: return si(e.pulseWidth, "s");
-    case M.dutyCycle: return `${Math.round(e.dutyCycle * 100)}%`;
-    default: return si(e.volts[0] - e.volts[1], "V");
+    case M.frequency: return written(si(e.frequency, "Hz"));
+    case M.pulseWidth: return written(si(e.pulseWidth, "s"));
+    case M.dutyCycle: return written(`${Math.round(e.dutyCycle * 100)}%`);
+    default: return volts(e.volts[0] - e.volts[1]);
   }
 }

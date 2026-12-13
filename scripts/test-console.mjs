@@ -90,7 +90,7 @@ assert.deepEqual(complete("scope audio 1 mode ", parts), ["scope audio 1 mode wa
 assert.deepEqual(complete("scope trigger 1 trace ", parts, [], { scopeTraces: [2] }), ["scope trigger 1 trace 1", "scope trigger 1 trace 2"]);
 assert.deepEqual(complete("tab ", parts, [], { tabs: 2 }), ["tab 1", "tab 2"]);
 assert.ok(commands.find((c) => c.name === "theme").args.test("pride"));
-assert.deepEqual(complete("theme ", parts), ["theme system", "theme dark", "theme light"]);
+assert.deepEqual(complete("theme ", parts), ["theme dark", "theme light", "theme system"]);
 assert.deepEqual(complete("symbols ", parts), ["symbols ansi", "symbols iec"]);
 const empty = { noCircuit: true, tabs: 0 };
 assert.ok(availableWithoutCircuit("open") && availableWithoutCircuit("models") && availableWithoutCircuit("scope", "linked on"));

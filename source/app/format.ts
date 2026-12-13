@@ -1,6 +1,10 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 
+import { numberText } from "forge-shell/app/formats";
 import { formatNumber, SI_PREFIXES } from "forge-shell/app/number-format";
+
+/** A line that carries numbers ("V = 4.7 mV"), each written in the format Settings chose; names keep their digits. */
+export const writtenNumbers = (line: string): string => line.replace(/(?<![\p{L}\d._])\d+(?:\.\d+)?(?![\p{L}\d])/gu, (number) => numberText(number));
 
 /** Plane angle and percent are written against the number: 90°, 20%. */
 const NO_SPACE = new Set(["°", "%"]);

@@ -19,7 +19,7 @@ import { partMenu as shellPartMenu, workspaceMenu } from "forge-shell/app/proper
 import {
   CircuitDocument, copySelection, deleteSelection, flipSelection, gridSize, MoveOperation, newSeed, pasteOffset, pasteText, rotateSelection,
 } from "./document";
-import { parseSI, parseTime, si } from "./format";
+import { parseSI, parseTime, si, writtenNumbers } from "./format";
 import { formatTemperature, parseTemperature, temperatureSymbol } from "./temperature";
 import { partGroups } from "./icons";
 import { circuitNotes, Inspector, timesRealTime } from "./inspector";
@@ -47,7 +47,7 @@ import { prepareSwitch, switchState } from "./console-switch";
 import { type MessageKind } from "./messages";
 import { validateName } from "forge-shell/app/rename";
 import { createHoverDetails } from "forge-shell/app/hover-details";
-import { numberText } from "forge-shell/app/formats";
+import { numberText, onFormatChange } from "forge-shell/app/formats";
 import { consoleTabCommand } from "forge-shell/app/console-tabs";
 import { createTextInputState } from "forge-shell/app/text-input";
 import { createApp, type ForgeApp } from "forge-shell/app/create-app";
@@ -1731,9 +1731,6 @@ async function main(): Promise<void> {
   }
   let lastConditions = 0;
 
-  /** A readout's numbers in the format of Settings › General; a part number such as 1N4148 is left as it is. */
-  const inNumberFormat = (line: string): string => line.replace(/(?<![\p{L}\d._])\d+(?:\.\d+)?(?![\p{L}\d])/gu, (number) => numberText(number));
-
   /** The part or wire under the pointer, or else the selection, described once: in the inspector, the status bar's
    * detail and the hover card beside the pointer. A simulation that stopped keeps its reason in the status bar. */
   function showDetails(): void {
@@ -1743,7 +1740,7 @@ async function main(): Promise<void> {
     const hovered = canvas.hover && canvas.pointerClient && !canvas.marquee ? canvas.hover : null;
     const focus = hovered ?? m.selected;
     const lines = focus ? m.infoLines(focus) : m.selection.size > 1 ? [`${m.selection.size} parts selected`] : null;
-    hoverDetails.show(lines?.map(inNumberFormat) ?? null, hovered ? canvas.pointerClient! : undefined);
+    hoverDetails.show(lines?.map(writtenNumbers) ?? null, hovered ? canvas.pointerClient! : undefined);
     inspector.update(numberText(si(m.sim.t, "s", true, 4)), !hovered && focus !== null);
   }
 
@@ -1762,11 +1759,13 @@ async function main(): Promise<void> {
       detail: stopped ?? "",
       hint: hint.text && now < hint.until ? hint.text : null,
       problemKind: doc.messages.worstUnseen ?? undefined,
-      readouts: [
-        ...(canvas.mouseWorld ? [`X ${Math.round(canvas.mouseWorld[0])}   Y ${Math.round(canvas.mouseWorld[1])}`] : []),
-        `Grid ${gridSize(m)}`,
-        `${Math.round(canvas.viewport.scale * 100)}%`,
-      ],
+      // the sheet's places, which the shell writes; parts snap to the grid on every open circuit
+      readouts: openDocs().length ? {
+        position: canvas.mouseWorld ? { x: Math.round(canvas.mouseWorld[0]), y: Math.round(canvas.mouseWorld[1]) } : null,
+        selection: m.selection.size || null,
+        grid: gridSize(m),
+        zoom: Math.round(canvas.viewport.scale * 100),
+      } : {},
     };
   }
 
@@ -1854,6 +1853,8 @@ async function main(): Promise<void> {
         },
         contextMenu: (x, y, elm) => partMenu(x, y, elm),
       });
+      // labels are measured and kept with their text: lay them out again in a newly chosen number format
+      onFormatChange($("schematic"), () => { for (const d of openDocs()) d.model.labelLayout = null; });
     },
     // the Inspector as parts: the shell draws them again when their key changes (`refresh()`) or when the Inspector says so
     inspector: { parts: () => inspector.parts() },

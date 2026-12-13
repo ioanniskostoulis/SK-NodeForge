@@ -3,6 +3,7 @@
 // the graphs and does all the pointing (createScopePane through createApp's `mode: "scope"` pane); nothing here draws.
 // Licensed under the GNU General Public License v2 or later.
 
+import { numberText } from "forge-shell/app/formats";
 import { ScopeFlag, ScopeValue } from "../engine";
 import { si } from "./format";
 import { graphPalette, type GraphData, type GraphMark, type GraphSideRange, type GraphTrace, type GraphTrigger } from "forge-shell/app/graph";
@@ -519,14 +520,14 @@ function fftGraph(scope: ScopeRuntime, model: SimulationModel, title: string): G
     fy[k - 1] = lv(mags[k]);
   }
   const colour = traceColor(scope, t), tname = `${scopeTraceName(model, scope, t)} spectrum${db ? " (dB)" : ""}`;
-  const note = h ? `THD ${Number.isFinite(h.thd) ? `${(h.thd * 100).toFixed(2)}%` : "–"}` : "";
+  const note = h ? `THD ${Number.isFinite(h.thd) ? numberText(`${(h.thd * 100).toFixed(2)}%`) : "–"}` : "";
   // the peak (or the fundamental and its harmonics) in the plot's neutral text color
   const marks: GraphMark[] = [];
   if (n >= 16) {
     if (h) {
-      marks.push({ x: h.bins[0] * df, trace: tname, kind: "peak", label: `${si(h.fundamental * df, "Hz", true, 4)}  ${si(h.amps[0], t.unit, true, 3)}` });
+      marks.push({ x: h.bins[0] * df, trace: tname, kind: "peak", label: `${numberText(si(h.fundamental * df, "Hz", true, 4))}  ${numberText(si(h.amps[0], t.unit, true, 3))}` });
       h.bins.slice(1).forEach((bin, i) => marks.push({ x: bin * df, trace: tname, kind: "harmonic", label: `${i + 2}` }));
-    } else marks.push({ x: peakBin * df, trace: tname, kind: "peak", label: `${si(peakBin * df, "Hz", true, 4)}  ${si(peak, t.unit, true, 3)}` });
+    } else marks.push({ x: peakBin * df, trace: tname, kind: "peak", label: `${numberText(si(peakBin * df, "Hz", true, 4))}  ${numberText(si(peak, t.unit, true, 3))}` });
   }
   const ranges = new Map<string, GraphSideRange>([[unit, vr]]);
   const last0 = base("fft", { lo, hi }, ranges, [t], "FFT");
@@ -540,7 +541,7 @@ function fftGraph(scope: ScopeRuntime, model: SimulationModel, title: string): G
       readout: (f: number) => {
         const k = Math.max(1, Math.min(n / 2 - 1, Math.round(f / df)));
         const below = 20 * Math.log10(Math.max(mags[k], 1e-30) / peak);
-        return [`f = ${si(k * df, "Hz", true, 4)}`, { text: `${si(mags[k], t.unit, true, 4)}  (${below.toFixed(1)} dB)`, colour: textColor(colour) }];
+        return [`f = ${numberText(si(k * df, "Hz", true, 4))}`, { text: `${numberText(si(mags[k], t.unit, true, 4))}  (${numberText(`${below.toFixed(1)} dB`)})`, colour: textColor(colour) }];
       },
     } : {}),
   };
