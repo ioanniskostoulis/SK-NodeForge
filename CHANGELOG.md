@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.0
+
+- On forge-shell 2.8.8. Exported schematic labels follow Text size.
+- New splash artwork pairs an astable multivibrator with its scope traces.
+- The test console recognises `file.exportOptions`.
+
+
 ## 2.2.2
 
 - On forge-shell 2.8.6.

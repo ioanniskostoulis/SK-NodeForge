@@ -5,6 +5,8 @@
 
 # SK NodeForge
 
+By Ioannis Kostoulis
+
 Draw a circuit and watch it run, with a SPICE-grade engine checked against ngspice.
 
 ## What it does
@@ -16,13 +18,13 @@ Draw a circuit and watch it run, with a SPICE-grade engine checked against ngspi
 - **Analyses:** find operating points, run DC, AC and parameter sweeps, Monte Carlo runs over tolerances and a power report.
 - **Your files:** open CircuitJS text and XML, save as `.nfg` and export to CircuitJS, SPICE or an image.
 
-## Get it
+## Installation
 
 NodeForge has no GitHub release yet.
 
 It is made for macOS on Apple silicon and for 64-bit Windows. Comparing results with a reference simulator needs [ngspice](https://ngspice.sourceforge.io/), an optional program that you install yourself.
 
-## First five minutes
+## Getting started
 
 1. Start NodeForge and choose **File › Open example › Passive Filters › Low-Pass Filter (RC)**.
 2. Press **Run** in the inspector.
@@ -30,7 +32,7 @@ It is made for macOS on Apple silicon and for 64-bit Windows. Comparing results 
 4. Right-click the capacitor and choose **View in Scope**.
 5. Save your version with **File › Save**.
 
-## Learn more
+## Documentation
 
 - [User guide](documentation/user/USER-GUIDE.md)
 - [Keyboard shortcuts](documentation/user/SHORTCUTS.md)
@@ -40,7 +42,7 @@ It is made for macOS on Apple silicon and for 64-bit Windows. Comparing results 
 
 ## Credits and licence
 
-NodeForge is designed and directed by Ioannis Kostoulis and builds on these works, detailed in [NOTICE.md](NOTICE.md):
+NodeForge builds on these works, detailed in [NOTICE.md](NOTICE.md):
 
 - [forge-shell](https://github.com/ioanniskostoulis/SK-forge-shell) provides the frame: menus, tabs, panels, Terminal, dialogs and Settings.
 - [Electron](https://www.electronjs.org/) and [Chromium](https://www.chromium.org/) run the desktop application.
