@@ -1,5 +1,7 @@
 # User guide
 
+NodeForge lets you draw circuits, run simulations, inspect scopes and analyses, and save circuits as `.nfg` files.
+
 [Keyboard shortcuts](SHORTCUTS.md), [Terminal commands](CONSOLE.md) and the [file format](FILE-FORMAT.md) have pages of their own.
 
 ## Installing

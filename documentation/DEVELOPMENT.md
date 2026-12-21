@@ -33,7 +33,7 @@ NodeForge requires Node.js 22.12 or newer on macOS or Windows. The workflows use
 | `npm run web` | Serves the browser preview at `http://127.0.0.1:5174`, rebuilt on each edit |
 | `npm start` | Builds and starts the desktop application |
 | `npm run dev` | Starts the desktop application with rebuild and reload on edits |
-| `npm run dist` | Packages the macOS DMG, or on Windows the unpacked application and the SK Forge setup |
+| `npm run dist` | Packages the macOS disk image (DMG), or on Windows the unpacked application and the Windows setup |
 | `npm run dist:win-app` | Builds the unpacked Windows application only |
 | `npm run installer` | Wraps `build/release/win-unpacked` with the setup engine of the shell |
 
@@ -117,7 +117,7 @@ The frame, tabs, menus, Terminal, Messages, dialogs, desktop helpers and the bui
 |---|---|
 | Version | Raised once, by hand, in the release commit: `VERSION`, `package.json` and `package-lock.json` together. The build fails when the three differ. |
 | Changelog | `CHANGELOG.md` holds a `## <VERSION>` section at the top. Help › What's new and the release notes read it. |
-| Release | Release `v<VERSION>` receives both installers after the checks and both builds succeed. A push of documentation only does not build. |
+| Release | Release `v<VERSION>` receives the DMG and Windows setup after the checks and both builds succeed. A push of documentation only does not build. |
 | Signing | Neither installer is signed or notarized. |
 
 | Workflow (file) | Action |

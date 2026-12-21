@@ -38,10 +38,12 @@ It is made for macOS on Apple silicon and for 64-bit Windows. Comparing results 
 - [File format (.nfg)](documentation/user/FILE-FORMAT.md)
 - [Changelog](CHANGELOG.md)
 
-## Credits and license
+## Credits and licence
 
 NodeForge is designed and directed by Ioannis Kostoulis and builds on these works, detailed in [NOTICE.md](NOTICE.md):
 
+- [forge-shell](https://github.com/ioanniskostoulis/SK-forge-shell) provides the frame: menus, tabs, panels, Terminal, dialogs and Settings.
+- [Electron](https://www.electronjs.org/) and [Chromium](https://www.chromium.org/) run the desktop application.
 - [CircuitJS1](https://github.com/sharpie7/circuitjs1) by Paul Falstad and Iain Sharp is the source of the CircuitJS engine, the file formats and the example circuits.
 - [ngspice](https://ngspice.sourceforge.io/) is the source of the device equations and the reference for accuracy.
 
