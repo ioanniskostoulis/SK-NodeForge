@@ -56,7 +56,7 @@ export async function schematicImage(model: SimulationModel, options: SchematicI
   const { figure, fonts, only } = options;
   await figureFontsReady(fonts);
   const renderer = new SchematicRenderer(model);
-  const plotAt = (scale: number): PlotMode => ({ only, fonts, scale, designators: options.designators, values: options.values });
+  const plotAt = (scale: number): PlotMode => ({ only, fonts, scale, textSize: figure.textSize, designators: options.designators, values: options.values });
   const look = {
     ...fonts, title: figure.showTitle ? figure.title.trim() : "", titlePt: figure.titleSize,
     background: effectiveBackground(figure.background, figure.format), border: figure.border,

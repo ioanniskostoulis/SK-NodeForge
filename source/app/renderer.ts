@@ -105,6 +105,8 @@ export interface PlotMode {
   fonts: FigureFonts;
   /** How much the figure enlarges the drawing, which its lines and labels are divided by. */
   scale: number;
+  /** The size in points of every label: the export window's Text size. */
+  textSize: number;
   /** Whether the parts' designators and values are drawn. */
   designators: boolean;
   values: boolean;
@@ -886,7 +888,7 @@ export class SchematicRenderer {
   /** The size in points of an image's text, in the drawing's own measure: a label's is the figure's on paper. */
   private plotPt(font: string): number {
     const px = fontPx(font);
-    return px < LABEL_PX ? px / FIGURE_PT : FIGURE_STYLE.textPt / this.plot!.scale;
+    return px < LABEL_PX ? px / FIGURE_PT : this.plot!.textSize / this.plot!.scale;
   }
 
   /**
@@ -973,7 +975,7 @@ export class SchematicRenderer {
   private shapesOf(ce: CircuitElm): Obstacle<CircuitElm>[] {
     let key = "";
     // an image's labels have the size its scale and fonts give them
-    const look = this.plot ? `${this.plot.scale} ${this.plot.fonts.font} ${this.plot.fonts.mathFont}` : "";
+    const look = this.plot ? `${this.plot.scale} ${this.plot.textSize} ${this.plot.fonts.font} ${this.plot.fonts.mathFont}` : "";
     try { key = `${look}|${this.theme.ink}|${ce.dump()}`; } catch { /* recorded every time */ }
     let entry = this.drawnShapes.get(ce);
     if (!entry || !key || entry.key !== key) {

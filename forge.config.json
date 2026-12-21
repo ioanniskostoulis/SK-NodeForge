@@ -82,8 +82,8 @@
     },
     "splash": {
       "tiles": [
-        { "image": "assets/splash/schematic.png", "frame": "selected", "alt": "NodeForge running a Mazzilli ZVS driver: two IRFP250 MOSFETs on a 4.7 µH, 680 nF tank, with current flowing" },
-        { "image": "assets/splash/scope.png", "frame": "none", "alt": "NodeForge's scope on the same driver: the two drain voltages as alternating half-sine humps at 5 µs/div" }
+        { "image": "assets/splash/schematic.png", "frame": "none", "alt": "A Chua circuit exported by NodeForge: four op-amps, three capacitors and their resistors, drawn in black on white" },
+        { "image": "assets/splash/scope.png", "frame": "none", "alt": "NodeForge's scope in X-Y mode: a two-lobed chaotic attractor in green over a grid with volt axes" }
       ]
     }
   }

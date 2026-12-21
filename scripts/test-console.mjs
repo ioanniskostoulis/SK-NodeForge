@@ -159,7 +159,7 @@ const { buildMenus, collectShortcuts } = await import("data:text/javascript;base
 const state = { canUndo: true, canRedo: false, hasSelection: true, tool: null, hasDocument: true, recent: [] };
 const visit = (nodes) => nodes.flatMap((node) => [node, ...visit(node.submenu ?? [])]);
 const registered = new Set(menuCommands.map((command) => command.id));
-const standardIds = new Set(["file.new", "file.newWindow", "file.open", "file.save", "file.saveAs", "file.close", "app.settings", "edit.undo", "edit.redo", "edit.cut", "edit.copy", "edit.paste", "edit.duplicate", "edit.delete", "edit.selectAll", "view.zoomIn", "view.zoomOut", "view.fit", "view.actualSize", "view.inspector", "view.bottomPanel", "about", "about.whatsNew", "about.shortcuts", "about.licenses"]);
+const standardIds = new Set(["file.new", "file.newWindow", "file.open", "file.save", "file.saveAs", "file.close", "app.settings", "edit.undo", "edit.redo", "edit.cut", "edit.copy", "edit.paste", "edit.duplicate", "edit.delete", "edit.selectAll", "view.zoomIn", "view.zoomOut", "view.fit", "view.actualSize", "view.inspector", "view.bottomPanel", "about", "about.whatsNew", "about.shortcuts", "about.licenses", "file.exportOptions"]);
 for (const desktop of [false, true]) {
   const nodes = visit(buildMenus([], { root: [] }, desktop, state));
   // NodeForge's own items take their label and key from the registry; the shell's standard items (File › Open
