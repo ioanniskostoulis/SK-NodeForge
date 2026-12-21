@@ -3,7 +3,7 @@
 // browser version, served from the app:// protocol.
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 
-import { app, BrowserWindow, dialog, ipcMain, Menu, type MenuItemConstructorOptions, nativeTheme, net, protocol, screen, session, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, type MenuItemConstructorOptions, nativeTheme, net, protocol, screen, shell } from "electron";
 import { execFile, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { readdir, readFile, writeFile } from "node:fs/promises";
@@ -15,7 +15,6 @@ import type { MenuNode } from "../app/menus";
 import { createNativeMenuTemplate } from "forge-shell/desktop/native-menu";
 import { appWindows, installSettingsWindow, ownerWindow, sendMenuCommand } from "forge-shell/desktop/settings-window";
 import { openAppFolders } from "forge-shell/desktop/app-folders";
-import { registerAppDataIpc } from "forge-shell/desktop/app-data";
 import { storageArguments } from "forge-shell/desktop/storage-files";
 import { sharedSettingsFileArgument, storedAppearanceIn } from "forge-shell/desktop/shared-settings-file";
 import { openSplash, SPLASH_STEPS, type SplashElectron, type SplashHandle } from "forge-shell/desktop/splash";
@@ -176,8 +175,6 @@ registerShellMainIpc(ipcMain, shellIpcOptions);
 // File › Open recent follows a circuit renamed in its folder and drops one moved away or deleted; open circuits
 // follow their files too, and a window keeps its right to write one under the new path.
 registerRecentFilesIpc(ipcMain, { file: join(folders.state, "recent-files.json"), approvals: writes });
-// Settings › General › App data: show the folder, clear the cache, delete everything.
-registerAppDataIpc(ipcMain, { folders, session: () => session.defaultSession, openPath: file => shell.openPath(file), hasUnsavedWork: () => windows.hasEdited(), quit: () => app.quit() });
 // Exports (CircuitJS XML and text, SPICE, scope CSV): the shell's export dialog, folder dialog and guarded binary
 // writes; an export never writes a circuit file or an original.
 const exportIpc = registerExportIpc(ipcMain, {
