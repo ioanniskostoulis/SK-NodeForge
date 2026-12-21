@@ -82,8 +82,8 @@
     },
     "splash": {
       "tiles": [
-        { "image": "assets/splash/schematic.png", "frame": "none", "alt": "A Chua circuit exported by NodeForge: four op-amps, three capacitors and their resistors, drawn in black on white" },
-        { "image": "assets/splash/scope.png", "frame": "none", "alt": "NodeForge's scope in X-Y mode: a two-lobed chaotic attractor in green over a grid with volt axes" }
+        { "image": "assets/splash/schematic.png", "frame": "none", "alt": "An astable multivibrator exported from NodeForge: two transistors whose collectors drive each other's bases through crossing capacitors" },
+        { "image": "assets/splash/scope.png", "frame": "none", "alt": "NodeForge's scope on Q1 of the multivibrator: the collector's square wave and the base's charging ramp" }
       ]
     }
   }
