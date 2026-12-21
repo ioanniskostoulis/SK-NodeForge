@@ -3,6 +3,7 @@
 // registered with the engine, so parts can use it by name.
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 
+import { appStorage } from "forge-shell/app/app-storage";
 import { DiodeModel, defineModels, diodeCard, findModel, jfetCard, modelText, MosfetModel, parseSpice, type SpiceModel, type SpiceModelKind, TransistorModel, transistorCard, tunableMosfetCard } from "../engine";
 import { desktop } from "./bridge";
 import { circuitJSLabel, findModels, kindsForPart, type LibraryModel, type ModelKind, modelSpecs } from "./model-catalog";
@@ -159,7 +160,7 @@ class ModelLibrary {
 
 function localStorageGet(key: string): string | null {
   try {
-    return localStorage.getItem(key);
+    return appStorage().getItem(key);
   } catch {
     return null;
   }
@@ -167,7 +168,7 @@ function localStorageGet(key: string): string | null {
 
 function localStorageSet(key: string, value: string): void {
   try {
-    localStorage.setItem(key, value);
+    appStorage().setItem(key, value);
   } catch {
     // storage unavailable (private window): the library lasts this session only
   }

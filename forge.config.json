@@ -12,7 +12,7 @@
     "repository": "ioanniskostoulis/SK-NodeForge"
   },
   "environment": "workspace",
-  "blocks": ["documents", "updates"],
+  "blocks": ["documents", "updates", "export"],
   "document": {
     "noun": "circuit",
     "plural": "circuits",

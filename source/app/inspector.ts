@@ -11,7 +11,7 @@ import { numberText } from "forge-shell/app/formats";
 import type { InspectorParts, RowPart, SectionPart } from "forge-shell/app/parts";
 import { setTip } from "forge-shell/app/tips";
 import { spiceModelOf, WireElm } from "../engine";
-import { parseSI, si } from "./format";
+import { readValue, si } from "./format";
 import { formatTemperature, parseTemperature, temperatureSymbol } from "./temperature";
 import { MAX_SPEED_RATIO, MIN_SPEED_RATIO, type SimulationModel } from "./model";
 import { onSettingsChange, settings, updateSettings } from "./settings";
@@ -47,26 +47,26 @@ function superscript(n: number): string {
  */
 export function parseSpeed(text: string): number {
   let s = text.trim().replace(/\s*(×|x|real ?time)$/i, "");
-  if (s.endsWith("%")) return parseSI(s.slice(0, -1)) / 100;
+  if (s.endsWith("%")) return readValue(s.slice(0, -1), "") / 100;
   const perSecond = s.match(/^(.*?)\s*\/\s*s$/);
-  if (perSecond) return parseSI(perSecond[1], "s");
+  if (perSecond) return readValue(perSecond[1], "s");
   const fraction = s.match(/^([\d.e+-]+)\s*\/\s*([\d.e+-]+)$/);
   if (fraction) return Number(fraction[1]) / Number(fraction[2]);
   // superscript powers of ten: "10⁻⁶", "2·10⁻⁶"
   s = s.replace(/[⁻⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, (m) => "e" + m.replace(/./g, (c) => "-0123456789"["⁻⁰¹²³⁴⁵⁶⁷⁸⁹".indexOf(c)]));
   s = s.replace(/^(\d*\.?\d*)\s*[·*]?\s*10e/, (_, m: string) => `${m || "1"}e`);
-  return parseSI(s);
+  return readValue(s, "");
 }
 
 /** The start-up ramp's time when it's switched on (LTspice's `startup`: 20 µs). */
 export const DEFAULT_STARTUP_RAMP = 20e-6;
 
-/** NodeForge solver tolerances offered (relative error per step). */
-const RELTOL_CHOICES: [number, string][] = [
-  [1e-3, "0.1%"],
-  [1e-4, "0.01%"],
-  [1e-5, "0.001%"],
+/** NodeForge solver tolerances offered (relative error per step), smallest first. */
+export const RELTOL_CHOICES: [number, string][] = [
   [1e-6, "0.0001%"],
+  [1e-5, "0.001%"],
+  [1e-4, "0.01%"],
+  [1e-3, "0.1%"],
 ];
 
 /** Dot speed range, as 1-2-5 multipliers of the reference speed (the stops and labels are their log₁₀). */
@@ -325,7 +325,7 @@ export class Inspector {
           label: "Current marker speed", value: Math.log10(settings.dotSpeed), min: Math.log10(DOT_MIN), max: Math.log10(DOT_MAX), step: 1, scale: "linear", stops: DOT_STOPS,
           ticks: DOT_TICKS, labels: DOT_LABELS, reset: 0, format: (v) => `${+(10 ** v).toPrecision(2)}×`, typeable: true,
           parse: (text) => {
-            const multiple = parseSI(text.trim().replace(/\s*(×|x)$/i, ""));
+            const multiple = readValue(text.trim().replace(/\s*(×|x)$/i, ""), "");
             return multiple > 0 ? Math.log10(Math.min(DOT_MAX, Math.max(DOT_MIN, multiple))) : null;
           },
           disabled: false, undo: null,

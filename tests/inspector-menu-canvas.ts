@@ -8,6 +8,7 @@ import { addPart } from "../source/app/document";
 import { Inspector } from "../source/app/inspector";
 import { numberRow } from "../source/app/inspector-rows";
 import { ownParts, partsProblems } from "forge-shell/app/parts";
+import { expandPrefix, parseQuantity } from "forge-shell/app/quantity";
 
 class Element extends EventTarget {
   children: Element[] = [];
@@ -51,11 +52,16 @@ test("number rows write the number and unit with a space, except percent and deg
   }
   const row = numberRow("Resistance", 1000, "Ω", { commit() {} });
   if (row.part !== "value") throw new Error("a number is a value row");
-  assert.equal(row.spec.parse!("2.2 kΩ"), 2200);
-  assert.ok(Math.abs(row.spec.parse!("10u")! - 10e-6) < 1e-18);
-  assert.equal(row.spec.parse!("abc"), null);
-  assert.equal(row.spec.reason!("abc"), "Invalid resistance. Enter a number in Ω.");
-  assert.equal(row.spec.reason!("1k"), null);
+  // The shell reads and refuses what is typed (`prefixes`), so the row has no reader of its own.
+  assert.equal(row.spec.prefixes, true);
+  assert.equal(row.spec.parse, undefined);
+  assert.equal(row.spec.reason, undefined);
+  const read = (text: string) => parseQuantity(expandPrefix(text, "Ω"), "Ω");
+  assert.equal(read("2.2 kΩ"), 2200);
+  assert.equal(read("4k7"), 4700);
+  assert.ok(Math.abs(read("10u") - 10e-6) < 1e-18);
+  assert.ok(Number.isNaN(read("abc")));
+  assert.ok(Number.isNaN(read("5V")));
 });
 
 test("the Inspector's parts follow the selection and keep the shell's limits", () => {

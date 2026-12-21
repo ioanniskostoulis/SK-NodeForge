@@ -14,11 +14,13 @@ import { traceSmoothCurve } from "./curves";
 import { type LabelGroup, type LabelKind, type LabelLine, layoutLabels, type Obstacle, type ObstacleKind, type PlacedLabel, type Rect as LabelRect } from "./labels";
 import { bodyBox, drawSymbol, resistorBodyPath, type Pen } from "./symbols";
 import { probeReading, type ScopeRuntime, type SimulationModel } from "./model";
-import { drawGraph, graphPalette } from "forge-shell/app/graph";
-import { scopeGraph } from "./scope-tiles";
+import { FIGURE_PT, FIGURE_STYLE, type FigureFonts, type FigureText, figureText } from "forge-shell/app/figure-style";
+import { fontFamily } from "forge-shell/app/font-choice";
+import { drawGraph } from "forge-shell/app/graph";
+import { onPaper, scopeGraph } from "./scope-tiles";
 import { lightAppearance, settings } from "./settings";
 import { selectionHandlePoints } from "./part-handles";
-import { DESIGNATOR_FONT, designatorFont, ELECTRON_MARKER_COLOR, heatColor, PIN_FONT, rgbColor, type Theme, valueFont, voltageColor } from "./theme";
+import { DESIGNATOR_FONT, designatorFont, ELECTRON_MARKER_COLOR, heatColor, paperGraph, paperTheme, PIN_FONT, rgbColor, type Theme, VALUE_FONT, valueFont, voltageColor } from "./theme";
 import { wireReadout } from "./wire-readout";
 import { bridgeMarker, bridgePath, findWireJumps, type WireJump, type WireSegment } from "./wire-jumps";
 import { Viewport } from "forge-shell/app/viewport";
@@ -93,17 +95,34 @@ function pinNames(e: CircuitElm): [P, string][] {
 
 /**
  * Drawing for an exported image (schematic-image.ts): the circuit as a technical drawing, with no grid, marks, badges,
- * glows, current, live readouts or voltage colours, and labels in the figure's font. `only` draws just those parts and
- * wires (the selection), and the junctions among them.
+ * glows, current, live readouts or voltage colours. Its lines and labels are the shell's figure look (FIGURE_STYLE) and
+ * keep their size on paper however much the drawing is enlarged. `only` draws just those parts and wires (the
+ * selection), and the junctions among them.
  */
 export interface PlotMode {
   only: ReadonlySet<CircuitElm> | null;
-  /** The CSS font family of designators and values. */
-  labelFamily: string;
+  /** The figure's text and maths fonts, by name. */
+  fonts: FigureFonts;
+  /** How much the figure enlarges the drawing, which its lines and labels are divided by. */
+  scale: number;
+  /** Whether the parts' designators and values are drawn. */
+  designators: boolean;
+  values: boolean;
 }
 
-/** A sheet font's size in an image's family, upright and regular as PlotForge sets its text. */
-const plotFont = (font: string, family: string) => `${/([\d.]+)px/.exec(font)?.[1] ?? 10}px ${family}`;
+/** A sheet font's size in pixels. */
+const fontPx = (font: string) => Number(/([\d.]+)px/.exec(font)?.[1] ?? 10);
+/** A sheet font's size in an image's family, upright and regular. */
+const plotFont = (font: string, family: string) => `${fontPx(font)}px ${family}`;
+/** Sheet lettering at least this large is a label, set in the figure's text size; smaller lettering is part of a symbol. */
+const LABEL_PX = 10;
+/** From a supply rail's bar to its voltage in a figure, in world units. */
+const RAIL_GAP = 5;
+/** A figure label's line height, as a part of its text size. */
+const FIGURE_LINE = 1.2;
+
+/** A designator in a figure: its letters italic and its number a subscript, as mathematics (R1 as $R_{1}$). */
+export const figureDesignator = (name: string): string => name.replace(/^(\p{L}+)(\d+)$/u, "$$$1_{$2}$$");
 
 /** A canvas whose every font is set in an image's family at its own size, symbols' lettering included. */
 function plotLettering(ctx: CanvasRenderingContext2D, family: string): CanvasRenderingContext2D {
@@ -136,6 +155,10 @@ export class SchematicRenderer {
   private currentLeads: VisibleLead[] = [];
   /** While drawing an exported image: what it draws (PlotMode); null on the sheet. */
   private plot: PlotMode | null = null;
+  /** The text of that image: labels and mathematics in its fonts. */
+  private lettering: FigureText | null = null;
+  /** While a part's drawing is recorded for an image: takes the box of each label instead of drawing it. */
+  private recordLabel: ((x: number, y: number, w: number, h: number) => void) | null = null;
 
   constructor(public model: SimulationModel) {}
 
@@ -152,7 +175,7 @@ export class SchematicRenderer {
 
   /**
    * What an image draws covers, in world units: the parts and wires it shows (their bounds, as Fit frames them) and
-   * their labels as placed at 100 %; null when it shows nothing. `ctx` measures the labels.
+   * their labels as the image places them; null when it shows nothing. `ctx` measures the labels.
    */
   plotExtent(ctx: CanvasRenderingContext2D, theme: Theme, plot: PlotMode): LabelRect | null {
     if (plot.only && !plot.only.size) return null;
@@ -169,7 +192,7 @@ export class SchematicRenderer {
       this.prepare(ctx, new Viewport(1, 0, 0), theme);
       // everything each part draws, its lettering too (a rail's voltage), as label placement records it
       for (const ce of this.model.circuit.elements) {
-        if (!this.shown(ce) || this.model.sheetScopes.has(ce as ScopeElm)) continue;
+        if (!this.shown(ce)) continue;
         for (const o of this.shapesOf(ce)) {
           if (o.rect) cover(o.rect.x, o.rect.y, o.rect.x + o.rect.w, o.rect.y + o.rect.h);
           else if (o.seg) { const w = o.seg.hw; cover(Math.min(o.seg.ax, o.seg.bx) - w, Math.min(o.seg.ay, o.seg.by) - w, Math.max(o.seg.ax, o.seg.bx) + w, Math.max(o.seg.ay, o.seg.by) + w); }
@@ -192,7 +215,8 @@ export class SchematicRenderer {
 
   /** Take the canvas, view and theme a drawing (or a measure of one) is made with. */
   private prepare(ctx: CanvasRenderingContext2D, vp: Viewport, theme: Theme): void {
-    this.ctx = this.plot ? plotLettering(ctx, this.plot.labelFamily) : ctx;
+    this.ctx = this.plot ? plotLettering(ctx, fontFamily(this.plot.fonts.font, "text")) : ctx;
+    this.lettering = this.plot ? figureText(ctx, this.plot.fonts) : null;
     this.vp = vp;
     this.theme = theme;
     this.range = this.model.circuit.options.voltageRange;
@@ -200,7 +224,7 @@ export class SchematicRenderer {
     this.pen = {
       // (the renderer's canvas, or while measuring the measuring one)
       get ctx() { return self.ctx; },
-      theme,
+      get theme() { return self.theme; },
       gridSize: this.model.circuit.options.smallGrid ? 8 : 16,
       lw: (w) => this.lw(w),
       written: this.written,
@@ -219,9 +243,12 @@ export class SchematicRenderer {
     const sel = this.model.selection;
     const state = (ce: CircuitElm) => (plot ? null : markState(sel.has(ce), ce === hover));
 
-    ctx.fillStyle = theme.background;
-    ctx.fillRect(0, 0, width, height);
-    if (!plot) this.drawGrid(width, height);
+    // (an image's paper is the figure's)
+    if (!plot) {
+      ctx.fillStyle = theme.background;
+      ctx.fillRect(0, 0, width, height);
+      this.drawGrid(width, height);
+    }
 
     ctx.save();
     ctx.setTransform(ctx.getTransform().multiply(new DOMMatrix([vp.scale, 0, 0, vp.scale, vp.ox, vp.oy])));
@@ -231,16 +258,15 @@ export class SchematicRenderer {
     const els = this.model.circuit.elements;
     if (settings.showWireJumps) this.prepareWireJumps();
     // Wires first, then parts; each conductor's own stroke includes its bridges.
-    // an image leaves out scopes drawn on the sheet: they are readings, not part of the drawing
+    // in an image a scope is its graph, not its symbol
     const drawn = (ce: CircuitElm) => this.shown(ce) && !(plot && this.model.sheetScopes.has(ce as ScopeElm));
     for (const ce of els) if (ce instanceof WireElm && drawn(ce)) this.drawElement(ce, state(ce));
     if (!plot) this.drawHeatGlows();
     for (const ce of els) if (!(ce instanceof WireElm) && drawn(ce)) this.drawElement(ce, state(ce));
     if (!plot) {
       this.drawIssueBadges();
-      for (const [elm, scope] of this.model.sheetScopes) this.drawSheetScope(elm, scope, state(elm));
       if (settings.showCurrent && this.model.running) for (const ce of this.model.circuit.simulatedElements) this.drawCurrent(ce);
-    }
+    } else for (const [elm, scope] of this.model.sheetScopes) if (this.shown(elm)) this.drawScopeFigure(elm, scope);
     this.drawConnections();
     this.drawPinNames();
     this.drawLabels(hover);
@@ -249,30 +275,30 @@ export class SchematicRenderer {
     ctx.restore();
   }
 
-  /** Paints scopes for the sheet (an offscreen canvas, drawn into each scope's box). */
-  private sheetCanvas: HTMLCanvasElement | null = null;
-
-  /** A scope drawn on the sheet: its plot, as the scope panel draws it, filling the element's box. */
-  private drawSheetScope(elm: ScopeElm, scope: ScopeRuntime, mark: MarkState | null): void {
-    const { ctx, vp, theme } = this;
-    const x0 = Math.min(elm.x, elm.x2), y0 = Math.min(elm.y, elm.y2), w = Math.abs(elm.x2 - elm.x), h = Math.abs(elm.y2 - elm.y);
-    const sw = w * vp.scale, sh = h * vp.scale;
-    if (sw < 16 || sh < 12) return; // too small to show anything: the outline stands in
-    const dpr = Math.min(window.devicePixelRatio || 1, 4096 / Math.max(sw, sh));
-    // the shell's graph, drawn offscreen at the box's size, from the data the scope panel's tiles use
-    const painter = this.sheetCanvas ??= document.createElement("canvas");
-    const pw = Math.max(1, Math.round(sw * dpr)), ph = Math.max(1, Math.round(sh * dpr));
-    if (painter.width !== pw || painter.height !== ph) Object.assign(painter, { width: pw, height: ph });
-    const paint = painter.getContext("2d")!;
-    paint.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const data = scopeGraph(scope, this.model, sw - 64);
-    if (data) drawGraph(paint, { x: 0, y: 0, w: sw, h: sh }, data, graphPalette(document));
-    else paint.clearRect(0, 0, sw, sh);
-    ctx.drawImage(painter, x0, y0, w, h);
-    // the colour style: the frame itself in the pick colour when hovered or selected
-    ctx.strokeStyle = markInk("#2c2c2c", mark, { pick: theme.accent });
-    ctx.lineWidth = this.lw(mark ? 1.5 : 1);
-    ctx.strokeRect(x0, y0, w, h);
+  /**
+   * A sheet scope in an exported image: the graph its tile shows, on the figure's paper, filling the element's box. (On
+   * the sheet itself the shell's scope pane lies over the box: sheet-scopes.ts.)
+   */
+  private drawScopeFigure(elm: ScopeElm, scope: ScopeRuntime): void {
+    const { ctx } = this;
+    const box = { x: Math.min(elm.x, elm.x2), y: Math.min(elm.y, elm.y2), w: Math.abs(elm.x2 - elm.x), h: Math.abs(elm.y2 - elm.y) };
+    const palette = paperGraph;
+    // drawn in paper pixels, so its lines and text keep their size too
+    const k = this.plot?.scale ?? 1;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(box.x, box.y, box.w, box.h);
+    ctx.clip();
+    onPaper(palette, () => {
+      const data = scopeGraph(scope, this.model, Math.max(1, box.w * k - 64));
+      ctx.translate(box.x, box.y);
+      ctx.scale(1 / k, 1 / k);
+      if (data) drawGraph(ctx, { x: 0, y: 0, w: box.w * k, h: box.h * k }, data, palette);
+    });
+    ctx.restore();
+    ctx.strokeStyle = palette.title;
+    ctx.lineWidth = this.lw(WIRE);
+    ctx.strokeRect(box.x, box.y, box.w, box.h);
   }
 
   /**
@@ -386,7 +412,7 @@ export class SchematicRenderer {
     if (this.vp.scale < 0.9) return;
     for (const e of this.model.circuit.elements) {
       if (!this.shown(e)) continue;
-      for (const [p, n] of pinNames(e)) this.text(n, p, this.plot ? plotFont(PIN_FONT, this.plot.labelFamily) : PIN_FONT, this.theme.valueText, "center", "middle");
+      for (const [p, n] of pinNames(e)) this.text(n, p, PIN_FONT, this.theme.valueText, "center", "middle");
     }
   }
 
@@ -532,7 +558,11 @@ export class SchematicRenderer {
       this.stroke(perp(e.point1, l1, 1, 8), ink, BODY + 0.5);
       // a rail being placed isn't attached to a simulator yet: show its DC value
       const v = e.sim ? e.getVoltage() : e.maxVoltage + e.bias;
-      this.text((v > 0 ? "+" : "") + this.written(si(v, "V")), e.point2, DESIGNATOR_FONT, this.inked(this.theme.designatorText), "center", "middle");
+      const label = (v > 0 ? "+" : "") + this.written(si(v, "V")), color = this.inked(this.theme.designatorText);
+      // a figure's label is larger than the sheet's: on a horizontal lead it starts clear of the bar
+      const u = unit(e.point1, l1);
+      if (this.plot && Math.abs(u.x) > Math.abs(u.y)) this.text(label, { x: l1.x + u.x * RAIL_GAP, y: l1.y }, DESIGNATOR_FONT, color, u.x > 0 ? "left" : "right", "middle");
+      else this.text(label, e.point2, DESIGNATOR_FONT, color, "center", "middle");
     } else {
       this.sourceCircle(e.point2, e, [e.point1, e.point2], ink);
     }
@@ -837,27 +867,26 @@ export class SchematicRenderer {
     for (const j of this.model.junctions) {
       if (only && (meeting.get(`${j.x},${j.y}`) ?? 0) < 3) continue;
       ctx.beginPath();
-      ctx.arc(j.x, j.y, JUNCTION_RADIUS, 0, Math.PI * 2);
+      ctx.arc(j.x, j.y, JUNCTION_RADIUS / this.plot!.scale, 0, Math.PI * 2);
       ctx.fill();
     }
   }
 
-  /** An image's designators and values, placed as on the sheet at 100 % and set in its font; no live text. */
+  /** An image's designators and values, placed as on the sheet for their size in the figure; no live text. */
   private drawPlotLabels(): void {
-    const dFont = this.labelFont("designator", 1), vFont = this.labelFont("value", 1);
     for (const [ce, labels] of this.layoutLabels(1)) {
       if (!this.shown(ce)) continue;
       for (const l of labels) {
         if (l.kind === "readout") continue;
-        this.text(l.text, l, l.isDesignator ? dFont : vFont, l.isDesignator ? this.theme.designatorText : this.theme.valueText, l.align, "top");
+        this.text(l.text, l, l.isDesignator ? DESIGNATOR_FONT : VALUE_FONT, l.isDesignator ? this.theme.designatorText : this.theme.valueText, l.align, "top");
       }
     }
   }
 
-  /** A label's font at scale `k`: the sheet's, or in an image the figure's family at the same size. */
-  private labelFont(kind: LabelKind, k: number): string {
-    const font = kind === "designator" ? designatorFont(k) : valueFont(k);
-    return this.plot ? plotFont(font, this.plot.labelFamily) : font;
+  /** The size in points of an image's text, in the drawing's own measure: a label's is the figure's on paper. */
+  private plotPt(font: string): number {
+    const px = fontPx(font);
+    return px < LABEL_PX ? px / FIGURE_PT : FIGURE_STYLE.textPt / this.plot!.scale;
   }
 
   /**
@@ -902,7 +931,11 @@ export class SchematicRenderer {
       else own.set(o.owner, [o]);
     }
     const measure = (text: string, kind: LabelKind, reserve = false): LabelLine => {
-      ctx.font = this.labelFont(kind === "readout" ? "value" : kind, k);
+      if (this.plot) {
+        const pt = this.plotPt(VALUE_FONT);
+        return { text, kind, w: this.lettering!.measure(text, pt).width, h: FIGURE_LINE * pt * FIGURE_PT };
+      }
+      ctx.font = kind === "designator" ? designatorFont(k) : valueFont(k);
       // a live reading keeps room for a longer number than it shows now
       const w = Math.max(ctx.measureText(text).width, reserve ? ctx.measureText(text.replace(/[−-]?\d+([.,]\d+)*/g, "−888.8")).width : 0);
       return { text, kind, w, h: LINE_HEIGHT[kind] * k };
@@ -918,8 +951,9 @@ export class SchematicRenderer {
         continue;
       }
       if (!(ce.dn > 0)) continue;
-      const des = model.designator(ce);
-      const val = settings.showValues ? model.valueLabel(ce, this.written) : null;
+      const name = model.designator(ce);
+      const des = !this.plot ? name : name && this.plot.designators ? figureDesignator(name) : null;
+      const val = (this.plot ? this.plot.values : settings.showValues) ? model.valueLabel(ce, this.written) : null;
       const typeName = ce instanceof PlaceholderElm ? ce.typeName : null;
       const top = des ? (typeName ? `${des} ${typeName}` : des) : typeName;
       const live = ce instanceof ProbeElm && ce.hasFlag(ProbeElm.FLAG_SHOWVOLTAGE);
@@ -938,7 +972,9 @@ export class SchematicRenderer {
 
   private shapesOf(ce: CircuitElm): Obstacle<CircuitElm>[] {
     let key = "";
-    try { key = `${this.theme.ink}|${ce.dump()}`; } catch { /* recorded every time */ }
+    // an image's labels have the size its scale and fonts give them
+    const look = this.plot ? `${this.plot.scale} ${this.plot.fonts.font} ${this.plot.fonts.mathFont}` : "";
+    try { key = `${look}|${this.theme.ink}|${ce.dump()}`; } catch { /* recorded every time */ }
     let entry = this.drawnShapes.get(ce);
     if (!entry || !key || entry.key !== key) {
       entry = { key, shapes: this.recordShapes(ce) };
@@ -997,6 +1033,9 @@ export class SchematicRenderer {
     this.measureCtx ??= document.createElement("canvas").getContext("2d")!;
     const real = this.measureCtx ?? this.ctx;
     const isWire = ce instanceof WireElm;
+    const own = this.theme;
+    // an image draws everything in one ink; its parts are told apart here in the sheet's colours
+    if (this.plot) this.theme = paperTheme;
     const { theme } = this;
     real.save();
     real.setTransform(1, 0, 0, 1, 0, 0);
@@ -1078,6 +1117,7 @@ export class SchematicRenderer {
     this.ctx = recorder;
     this.currentLeads = [];
     this.activeElement = null;
+    this.recordLabel = (x, y, w, h) => { shapes.push({ owner: ce, kind: "text", rect: boxOf(corners(x, y, w, h)) }); };
     // strokes and fills through the pen arrive here, in world units
     this.measuring = (pts, color, fill, width = BODY) => {
       const kind = kindOf(color, color);
@@ -1088,6 +1128,8 @@ export class SchematicRenderer {
     catch { /* drawn (or not) as drawElement reports */ }
     finally {
       this.measuring = null;
+      this.recordLabel = null;
+      this.theme = own;
       this.ctx = saved.ctx;
       this.currentLeads = saved.leads;
       this.activeElement = saved.active;
@@ -1098,12 +1140,28 @@ export class SchematicRenderer {
 
   /** Plain schematic lettering; label placement supplies clearance instead of cutting into symbols. */
   private text(s: string, p: P, font: string, color: string, align: CanvasTextAlign, baseline: CanvasTextBaseline): void {
+    if (this.plot) return this.plotText(s, p, font, color, align, baseline);
     const { ctx } = this;
     ctx.font = font;
     ctx.textAlign = align;
     ctx.textBaseline = baseline;
     ctx.fillStyle = color;
     ctx.fillText(s, p.x, p.y);
+  }
+
+  /** An image's text, what is between dollar signs as mathematics. Capitals stand in the middle of their line, so that the lines of a label keep one baseline each. */
+  private plotText(s: string, p: P, font: string, color: string, align: CanvasTextAlign, baseline: CanvasTextBaseline): void {
+    const text = this.lettering!, pt = this.plotPt(font);
+    const capitals = text.measure("H", pt).ascent, line = FIGURE_LINE * pt * FIGURE_PT;
+    const middle = p.y + (baseline === "top" ? line / 2 : baseline === "bottom" ? -line / 2 : 0);
+    const y = middle + capitals / 2;
+    if (this.recordLabel) {
+      const ink = text.measure(s, pt);
+      const x = p.x - (align === "center" ? ink.width / 2 : align === "right" || align === "end" ? ink.width : 0);
+      return this.recordLabel(x, y - ink.ascent, ink.width, ink.ascent + ink.descent);
+    }
+    this.ctx.fillStyle = color;
+    text.draw(s, pt, p.x, y, { align: align === "center" ? "center" : align === "right" || align === "end" ? "end" : "start" });
   }
 
   private drawCurrent(ce: CircuitElm): void {
@@ -1174,10 +1232,15 @@ export class SchematicRenderer {
   /** Stable geometry: voltage and hover colors never change the stroke's width. */
   /** Lines are 15 % thinner on a light or white sheet. */
   private lineFactor(): number {
-    return this.plot || lightAppearance() || settings.whiteBackground ? 0.85 : 1;
+    return lightAppearance() || settings.whiteBackground ? 0.85 : 1;
   }
 
   private lw(w: number): number {
+    if (this.plot) {
+      // the figure's weights on paper: a wire its line, a bus twice that, and a part's outline heavier in proportion
+      const pt = w === WIRE ? FIGURE_STYLE.linePt : w === WIRE + 2 ? 2 * FIGURE_STYLE.linePt : (FIGURE_STYLE.outlinePt * w) / BODY;
+      return (pt * FIGURE_PT) / this.plot.scale;
+    }
     return Math.max(w, 1 / this.vp.scale) * this.lineFactor();
   }
 

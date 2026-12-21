@@ -6,10 +6,10 @@
 import { numberText } from "forge-shell/app/formats";
 import { ScopeFlag, ScopeValue } from "../engine";
 import { si } from "./format";
-import { graphPalette, type GraphData, type GraphMark, type GraphSideRange, type GraphTrace, type GraphTrigger } from "forge-shell/app/graph";
+import { graphPalette, type GraphData, type GraphMark, type GraphPalette, type GraphSideRange, type GraphTrace, type GraphTrigger } from "forge-shell/app/graph";
 import type { GraphRange } from "forge-shell/app/graph-nav";
 import type { ScopeAnchor, ScopeChip, ScopeNavigation, ScopeTile } from "forge-shell/app/scope-pane";
-import { ExprTrace, MathTrace, ScopeRuntime, type ScopeScale, type ScopeTrace, type SimulationModel } from "./model";
+import { ExprTrace, MathTrace, ScopeRuntime, type ScopeScale, type ScopeTrace, type SweepPlot, type SimulationModel } from "./model";
 import { anyMeasure, measure, measurementText, phase, WHOLE_CYCLES } from "./scope-measure";
 import { LIGHT_SIGNALS } from "./theme";
 import { lightAppearance } from "./settings";
@@ -102,9 +102,20 @@ const base = (kind: Shown["kind"], x: GraphRange, y: ReadonlyMap<string, GraphSi
 
 // ---- names and colours --------------------------------------------------------------------------------------------------
 
+/** While a graph is drawn on an image's white paper: its palette, whatever the interface's appearance. */
+let paper: GraphPalette | null = null;
+const light = () => paper !== null || lightAppearance();
+
+/** What `draw` makes of a scope's graph, in the colours for white paper. */
+export function onPaper<T>(palette: GraphPalette, draw: () => T): T {
+  paper = palette;
+  try { return draw(); }
+  finally { paper = null; }
+}
+
 function traceColor(scope: ScopeRuntime, t: ScopeTrace): string {
-  const colors = lightAppearance() ? LIGHT_COLORS : COLORS;
-  const extra = lightAppearance() ? LIGHT_EXTRA : EXTRA;
+  const colors = light() ? LIGHT_COLORS : COLORS;
+  const extra = light() ? LIGHT_EXTRA : EXTRA;
   // math and expression traces after the parts' colors, each its own
   if (t instanceof MathTrace || t instanceof ExprTrace) {
     const maths = scope.traces.filter((x) => x instanceof MathTrace || x instanceof ExprTrace);
@@ -119,8 +130,8 @@ function traceColor(scope: ScopeRuntime, t: ScopeTrace): string {
 
 /** Bright traces keep their hue; small numbers use a readable ink on the pale plot. */
 function textColor(color: string): string {
-  if (!lightAppearance()) return color;
-  if (color === LIGHT_SIGNALS.current) return graphPalette(document).title;
+  if (!light()) return color;
+  if (color === LIGHT_SIGNALS.current) return (paper ?? graphPalette(document)).title;
   if (color === LIGHT_SIGNALS.voltage) return "#00792b";
   if (color === LIGHT_SIGNALS.power) return "#b73500";
   if (color === LIGHT_SIGNALS.charge) return "#007c96";
@@ -401,7 +412,7 @@ function xyGraph(scope: ScopeRuntime, model: SimulationModel, title: string): Gr
     : scope.xyManual;
   const xr = rangeOf(xScale, DIVS_X), yr = rangeOf(yScale, DIVS_Y);
   // one curve, in the voltage colour
-  const colour = (lightAppearance() ? LIGHT_COLORS : COLORS)[ScopeValue.voltage];
+  const colour = (light() ? LIGHT_COLORS : COLORS)[ScopeValue.voltage];
   const ranges = new Map<string, GraphSideRange>([[ty.unit, yr]]);
   shown.set(scope, base("xy", xr, ranges, [ty], `${scopeTraceName(model, scope, ty)} vs ${scopeTraceName(model, scope, tx)}`));
   return {
@@ -413,6 +424,21 @@ function xyGraph(scope: ScopeRuntime, model: SimulationModel, title: string): Gr
 /** One value series against x, ascending: a descending one is turned round. */
 const ascending = (x: readonly number[], ...series: readonly (readonly number[])[]): { x: number[]; series: number[][] } =>
   x.length > 1 && x[0] > x[x.length - 1] ? { x: [...x].reverse(), series: series.map((s) => [...s].reverse()) } : { x: [...x], series: series.map((s) => [...s]) };
+
+/** How opaque a parameter sweep's first run is; the last is solid. */
+const FAINTEST = 0.3;
+
+/** A sweep's ranges up the side: the fitted ones, replaced by those navigation gave. */
+const navigated = (scope: ScopeRuntime, fitted: ReadonlyMap<string, GraphSideRange>): Map<string, GraphSideRange> =>
+  new Map([...fitted].map(([unit, range]) => [unit, scope.view.sweepY.get(unit) ?? range]));
+
+/** What a sweep did not find, a legend line each: the runs that stopped, or the points without an operating point. */
+function failureNotes(sw: SweepPlot): string[] {
+  if (!sw.failed.length) return [];
+  // a stopped run has no value at its end (the runs are in time, ascending; each trace's come first)
+  if (sw.runs) return sw.runs.filter((_, k) => Number.isNaN(sw.series[k][sw.series[k].length - 1])).map((run) => `${run} stopped early`);
+  return sw.failed.length > 3 ? [`${sw.failed.length} points not found`] : sw.failed.map((v) => `not found at ${numberText(si(v, sw.unit))}`);
+}
 
 /**
  * A DC sweep's result: each trace against the swept source's value, the first trace's unit on the left axis and a second
@@ -433,14 +459,15 @@ function sweepGraph(scope: ScopeRuntime, model: SimulationModel, title: string):
     const { x, series } = ascending(sw.x, ...sw.series, ...sw.phase);
     const mags = series.slice(0, traces.length), phases = series.slice(traces.length);
     const ranges = new Map<string, GraphSideRange>([["dB", span(mags)], ["°", span(phases)]]);
-    const xr = { lo: x[0], hi: x[x.length - 1] };
+    const xr = scope.view.sweepX ?? { lo: x[0], hi: x[x.length - 1] };
+    const sides = navigated(scope, ranges);
     const line = (t: ScopeTrace, nm: string, unit: string, ys: number[], dash: boolean): GraphTrace => {
       const colour = traceColor(scope, t);
       return { name: nm, unit, colour, textColour: textColor(colour), x, y: ys, ...(dash ? { dash: true } : {}) };
     };
-    shown.set(scope, base("sweep", xr, ranges, [], sw.title));
+    shown.set(scope, base("sweep", xr, sides, [], sw.title));
     return {
-      title, x: { ...xr, unit: "Hz", name: "f", log: true }, ranges,
+      title, x: { ...xr, unit: "Hz", name: "f", log: true }, ranges: sides,
       traces: [...traces.map((t, j) => line(t, name(t), "dB", mags[j], false)), ...traces.map((t, j) => line(t, `${name(t)} phase`, "°", phases[j], true))],
     };
   }
@@ -454,20 +481,22 @@ function sweepGraph(scope: ScopeRuntime, model: SimulationModel, title: string):
     traces.forEach((t, j) => { if (t.unit === u) for (let k = 0; k < runs; k++) own.push(series[j * runs + k]); });
     return [u, span(own)];
   }));
-  // the swept range exactly, from start to stop
-  const xr = { lo: x[0], hi: x[x.length - 1] > x[0] ? x[x.length - 1] : x[0] + 1 };
+  // until navigated, the swept range exactly, from start to stop
+  const xr = scope.view.sweepX ?? { lo: x[0], hi: x[x.length - 1] > x[0] ? x[x.length - 1] : x[0] + 1 };
   const lines: GraphTrace[] = [];
   traces.forEach((t, j) => {
     if (!units.includes(t.unit)) return;
     const colour = traceColor(scope, t);
+    // the runs from faint to strong, in the order they were given
     for (let k = 0; k < runs; k++) {
-      lines.push({ name: sw.runs ? `${name(t)} (${sw.runs[k]})` : name(t), unit: t.unit, colour, textColour: textColor(colour), x, y: series[j * runs + k] });
+      lines.push({ name: sw.runs ? `${name(t)} (${sw.runs[k]})` : name(t), unit: t.unit, colour, textColour: textColor(colour), x, y: series[j * runs + k],
+        ...(runs > 1 ? { opacity: FAINTEST + (1 - FAINTEST) * (k / (runs - 1)) } : {}) });
     }
   });
-  const failed = sw.failed.length
-    ? `  ${sw.failed.length} ${sw.runs ? `run${sw.failed.length > 1 ? "s" : ""} stopped` : `point${sw.failed.length > 1 ? "s" : ""} not found`}` : "";
-  shown.set(scope, base("sweep", xr, ranges, [], `${sw.title}${failed}`));
-  return { title, x: { ...xr, unit: sw.unit, name: sw.label, value: true }, ranges, traces: lines };
+  const sides = navigated(scope, ranges);
+  shown.set(scope, base("sweep", xr, sides, [], sw.title));
+  const notes = failureNotes(sw);
+  return { title, x: { ...xr, unit: sw.unit, name: sw.label, value: true }, ranges: sides, traces: lines, ...(notes.length ? { legendNotes: notes } : {}) };
 }
 
 /**
@@ -624,6 +653,11 @@ function navigate(scope: ScopeRuntime, host: ScopeHost, change: ScopeNavigation)
   const last = shown.get(scope), view = scope.view;
   if (!last) return;
   const { x, y } = change;
+  if (last.kind === "sweep") {
+    if (x) view.sweepX = { lo: x.lo, hi: x.hi };
+    for (const [unit, range] of y ?? []) view.sweepY.set(unit, { lo: range.lo, hi: range.hi });
+    return;
+  }
   if (x) {
     if (last.kind === "time") {
       if (change.how === "zoom" && view.live && host.model().running) {
@@ -633,12 +667,18 @@ function navigate(scope: ScopeRuntime, host: ScopeHost, change: ScopeNavigation)
           view.live = false;
           view.cursors = view.cursors.map((c) => last.x0 + c);
         }
+        const asked = x.hi - x.lo, had = last.x.hi - last.x.lo;
+        // a pan keeps the length, so a new one there was typed into the axis: applied as it is
+        const typed = change.how === "pan" && Math.abs(asked - had) > had * 1e-9;
         view.start = x.lo;
-        view.span = x.hi - x.lo;
-        // keep the view on the recording: not zoomed in past a few buckets or out much beyond it, not panned off it, never before 0
-        const maxSpan = Math.max(last.defaultSpan, (last.now - last.oldest) * 1.25);
-        view.span = Math.min(maxSpan, Math.max(last.bucket * 4, view.span));
-        view.start = Math.max(0, Math.min(last.now - view.span / 2, Math.max(last.oldest - view.span / 2, view.start)));
+        view.span = Math.max(last.bucket * 4, asked);
+        // gestures keep the view on the recording: not zoomed out much beyond it (or a typed length), not panned off it
+        if (!typed) {
+          view.span = Math.min(Math.max(last.defaultSpan, (last.now - last.oldest) * 1.25, had), view.span);
+          view.start = Math.max(last.oldest - view.span / 2, view.start);
+          view.start = Math.min(last.now - view.span / 2, view.start);
+        }
+        view.start = Math.max(0, view.start);
       }
     } else if (last.kind === "xy") xyManual(scope, last).x = scaleOf(x, DIVS_X);
     else if (last.kind === "fft") view.fftX = last.logX ? { lo: x.lo, hi: x.hi } : { lo: Math.max(0, x.lo), hi: x.hi };
@@ -666,9 +706,9 @@ function tileOf(scope: ScopeRuntime, host: ScopeHost): ScopeTile {
     id: String(scope.id),
     get column() { return scope.position; },
     data: (width) => scopeGraph(scope, host.model(), width),
-    get navigate() { return scope.sweep ? undefined : (change: ScopeNavigation) => navigate(scope, host, change); },
-    get begin() { return scope.sweep ? undefined : (merge: boolean) => scope.pushNav(merge); },
-    get reset() { return scope.sweep ? undefined : () => scope.resetView(host.model().sim.t); },
+    navigate: (change) => navigate(scope, host, change),
+    begin: (merge) => scope.pushNav(merge),
+    reset: () => scope.resetView(host.model().sim.t),
     get anchorEnd() { return timePlot() && scope.view.live && host.model().running; },
     get chips() { return chipsOf(scope, host); },
     get label() {
@@ -703,11 +743,14 @@ function tileOf(scope: ScopeRuntime, host: ScopeHost): ScopeTile {
   };
 }
 
+/** A scope's tile, the same one wherever the scope is shown. */
+export function scopeTile(scope: ScopeRuntime, host: ScopeHost): ScopeTile {
+  let tile = tiles.get(scope);
+  if (!tile) tiles.set(scope, tile = tileOf(scope, host));
+  return tile;
+}
+
 /** The model's scopes as the scope pane's tiles, in order. */
 export function scopeTiles(host: ScopeHost): ScopeTile[] {
-  return host.model().scopes.map((scope) => {
-    let tile = tiles.get(scope);
-    if (!tile) tiles.set(scope, tile = tileOf(scope, host));
-    return tile;
-  });
+  return host.model().scopes.map((scope) => scopeTile(scope, host));
 }

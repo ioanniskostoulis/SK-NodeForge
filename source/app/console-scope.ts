@@ -2,7 +2,7 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 import { ScopeFlag } from "../engine";
 import type { ScopeRuntime, ScopeTrace } from "./model";
-import { parseSI, si } from "./format";
+import { readValue, si } from "./format";
 import { numberedItem } from "forge-shell/app/listing";
 export { numberedItem } from "forge-shell/app/listing";
 
@@ -25,11 +25,8 @@ export function prepareTrigger(scope: ScopeRuntime, action: string, value?: stri
     const trace = triggerTrace(scope);
     if (!trace) throw new Error("This scope has no visible traces.");
     if (value === "midpoint") return () => { scope.view.trigger.level = null; };
-    // parseSI accepts other units too; explicitly reject units that do not match the trace.
-    const match = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)([TGMkKmuµμnpf]?)([VAWC]?)$/.exec(value ?? "");
-    if (!match || (match[3] && match[3] !== trace.unit)) throw new Error(`Trigger level must use ${trace.unit}, or midpoint.`);
-    const level = parseSI(value!, trace.unit);
-    if (!Number.isFinite(level)) throw new Error("Trigger level must be finite.");
+    const level = readValue(value ?? "", trace.unit);
+    if (!Number.isFinite(level)) throw new Error(`Trigger level must use ${trace.unit}, or midpoint.`);
     return () => { scope.view.trigger.level = level; };
   }
   throw new Error("Invalid trigger action. Type help scope trigger for usage.");
@@ -45,8 +42,7 @@ export function triggerRows(scope: ScopeRuntime): string[][] {
 }
 
 export function scopeQuantity(text: string, unit: string, positive = false): number {
-  const match = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)([TGMkKmuµμnpf]?)([VAWCs]?)$/.exec(text);
-  const value = match && (!match[3] || match[3] === unit) ? parseSI(text, unit) : NaN;
+  const value = readValue(text, unit);
   if (!Number.isFinite(value) || (positive && value <= 0)) throw new Error(`Use ${positive ? "a positive" : "a finite"} value in ${unit}.`);
   return value;
 }

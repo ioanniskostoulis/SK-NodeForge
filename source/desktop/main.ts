@@ -3,7 +3,7 @@
 // browser version, served from the app:// protocol.
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 
-import { app, BrowserWindow, dialog, ipcMain, Menu, type MenuItemConstructorOptions, nativeTheme, net, protocol, screen, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, type MenuItemConstructorOptions, nativeTheme, net, protocol, screen, session, shell } from "electron";
 import { execFile, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { readdir, readFile, writeFile } from "node:fs/promises";
@@ -14,8 +14,10 @@ import type { ModelCheckResult, OpenedFile } from "../app/bridge";
 import type { MenuNode } from "../app/menus";
 import { createNativeMenuTemplate } from "forge-shell/desktop/native-menu";
 import { appWindows, installSettingsWindow, ownerWindow, sendMenuCommand } from "forge-shell/desktop/settings-window";
-import { pinSettingsFolder } from "forge-shell/desktop/settings-folder";
-import { sharedSettingsArgument, storedAppearance } from "forge-shell/desktop/shared-settings-file";
+import { openAppFolders } from "forge-shell/desktop/app-folders";
+import { registerAppDataIpc } from "forge-shell/desktop/app-data";
+import { storageArguments } from "forge-shell/desktop/storage-files";
+import { sharedSettingsFileArgument, storedAppearanceIn } from "forge-shell/desktop/shared-settings-file";
 import { openSplash, SPLASH_STEPS, type SplashElectron, type SplashHandle } from "forge-shell/desktop/splash";
 import { DesktopWindowState } from "forge-shell/desktop/window-state";
 import { forwardFullScreen } from "forge-shell/desktop/full-screen";
@@ -31,17 +33,19 @@ import forgeConfig from "../../forge.config.json";
 
 const isMac = process.platform === "darwin";
 const devUrl = !app.isPackaged ? process.env.FORGE_DEV_URL ?? process.env.NODEFORGE_DEV_URL : undefined;
-pinSettingsFolder(app, forgeConfig.identity.name, !!devUrl);
+/** Root of the bundled files: build/ in development, resources/app.asar/build when packaged. */
+const buildRoot = join(__dirname, "..");
+// The application's folders, under its legal name in the family folder; an unpackaged run keeps its data in the
+// project's build folder, apart from the installed app's (forge-shell app-folders).
+const folders = openAppFolders(app, { name: forgeConfig.identity.name, legalName: forgeConfig.identity.productName, development: app.isPackaged ? null : join(buildRoot, "data") });
 // File dialogs open in the folder each was last used in, after a restart too.
-const dialogs = rememberFolders(dialog, { file: join(app.getPath("userData"), "dialog-folders.json") });
+const dialogs = rememberFolders(dialog, { file: join(folders.state, "dialog-folders.json") });
 const verificationEnv = () => ({
   ...process.env,
   ELECTRON_RUN_AS_NODE: "1",
   // Finder omits Homebrew from PATH. Windows uses its normal PATH; nfsim also looks in Spice64.
   ...(isMac ? { PATH: `/opt/homebrew/bin:/usr/local/bin:${process.env.PATH ?? ""}` } : {}),
 });
-/** Root of the bundled files: build/ in development, resources/app.asar/build when packaged. */
-const buildRoot = join(__dirname, "..");
 const nfsimPath = app.isPackaged ? join(process.resourcesPath, "bin", "nfsim.cjs") : join(buildRoot, "nfsim.cjs");
 const CIRCUIT_FILE = /\.(nfg|txt|xml|circuitjs)$/i;
 
@@ -93,7 +97,7 @@ function openWindow(files: OpenedFile[] = []): void {
     show: false,
     webPreferences: { preload: join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: false,
       // The settings every installed child app shares (forge-shell shared-settings-file).
-      additionalArguments: [sharedSettingsArgument(app.getPath("appData"), !!devUrl)] },
+      additionalArguments: [sharedSettingsFileArgument(folders.sharedSettings), ...storageArguments(folders)] },
   });
   const id = win.webContents.id;
   splash?.follow(win);
@@ -118,7 +122,7 @@ function openWindow(files: OpenedFile[] = []): void {
     for (const child of checks.get(id) ?? []) child.kill();
   });
   // Settings opens in a window of its own; links (About window credits) open in the browser.
-  installSettingsWindow(win, { platform: process.platform, ipc: ipcMain, screen, boundsFile: join(app.getPath("userData"), "settings-window.json"), openExternal: (url) => void shell.openExternal(url) });
+  installSettingsWindow(win, { platform: process.platform, ipc: ipcMain, screen, boundsFile: join(folders.state, "settings-window.json"), openExternal: (url) => void shell.openExternal(url) });
   // A panel selection and a launch capture are used by desktop smoke checks.
   const requestedPanel = process.env.FORGE_PANEL ?? process.env.NODEFORGE_PANEL;
   const panel = requestedPanel ? `?panel=${encodeURIComponent(requestedPanel)}` : "";
@@ -171,7 +175,9 @@ const shellIpcOptions = {
 registerShellMainIpc(ipcMain, shellIpcOptions);
 // File › Open recent follows a circuit renamed in its folder and drops one moved away or deleted; open circuits
 // follow their files too, and a window keeps its right to write one under the new path.
-registerRecentFilesIpc(ipcMain, { file: join(app.getPath("userData"), "recent-files.json"), approvals: writes });
+registerRecentFilesIpc(ipcMain, { file: join(folders.state, "recent-files.json"), approvals: writes });
+// Settings › General › App data: show the folder, clear the cache, delete everything.
+registerAppDataIpc(ipcMain, { folders, session: () => session.defaultSession, openPath: file => shell.openPath(file), hasUnsavedWork: () => windows.hasEdited(), quit: () => app.quit() });
 // Exports (CircuitJS XML and text, SPICE, scope CSV): the shell's export dialog, folder dialog and guarded binary
 // writes; an export never writes a circuit file or an original.
 const exportIpc = registerExportIpc(ipcMain, {
@@ -249,7 +255,7 @@ ipcMain.handle("console:verify", async (event, text: string, accurate: boolean, 
 
 // MARK: model library
 
-const modelsFile = () => join(app.getPath("userData"), "models.json");
+const modelsFile = () => join(folders.data, "models.json");
 ipcMain.handle("models:load", async () => {
   try {
     return await readFile(modelsFile(), "utf8");
@@ -325,7 +331,7 @@ app.on("open-file", (event, path) => {
 
 app.whenReady().then(() => {
   // the splash opens in the appearance kept in Settings › General
-  nativeTheme.themeSource = storedAppearance(app.getPath("appData"), !!devUrl);
+  nativeTheme.themeSource = storedAppearanceIn(folders.sharedSettings);
   splash = openSplash({ BrowserWindow, ipcMain, screen, dark: nativeTheme.shouldUseDarkColors } as unknown as SplashElectron, buildRoot);
   protocol.handle("app", (req) => {
     const path = decodeURIComponent(new URL(req.url).pathname);

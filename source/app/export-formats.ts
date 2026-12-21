@@ -3,6 +3,10 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 import type { ExportFormat } from "forge-shell/app/export-plan";
 
+export type ImageFormat = "png" | "jpeg";
+/** The formats a schematic is drawn in. */
+export const IMAGE_FORMATS: readonly ImageFormat[] = ["png", "jpeg"];
+
 export const EXPORT_FORMATS: ExportFormat[] = [
   { id: "xml", name: "CircuitJS XML", extensions: ["xml"], mime: "application/xml" },
   { id: "txt", name: "CircuitJS Text", extensions: ["txt"], mime: "text/plain" },

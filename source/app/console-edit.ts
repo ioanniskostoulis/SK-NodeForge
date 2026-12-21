@@ -2,7 +2,7 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 import { editInfos, getEditInfo, setEditInput, type CircuitElm, type EditInfo, type EditInput, spiceModelKind, spicePolarity, SpiceMosfetElm, WireElm, GroundElm } from "../engine";
 import { type FieldPresentation, isCoveredByLabels, isLegacySymbolField, presentField, presentChoice, PROPERTY_SYMBOLS, takesPower } from "./properties";
-import { parseSI } from "./format";
+import { readValue } from "./format";
 import { type SimulationModel, unitForEditName } from "./model";
 import { displayName } from "./model-catalog";
 import { modelParams } from "./model-params";
@@ -25,6 +25,8 @@ interface Settable {
   symbols: string[];
   /** The part's main value, set by `set PART value` alone. */
   main?: boolean;
+  /** The unit a typed number is read in. */
+  unit?: string;
   prepare(raw: string): () => void;
 }
 
@@ -52,7 +54,7 @@ export function settableProperties(e: CircuitElm, model?: SimulationModel): Sett
     }
     const main = !mainTaken && info.kind === "number" && !presentation.display;
     if (main) mainTaken = true;
-    out.push({ label: presentation.label, symbols: PROPERTY_SYMBOLS[presentation.label] ?? [], main, prepare: (raw) => prepareField(e, index, info, presentation, raw) });
+    out.push({ label: presentation.label, symbols: PROPERTY_SYMBOLS[presentation.label] ?? [], main, unit: presentation.unit, prepare: (raw) => prepareField(e, index, info, presentation, raw) });
   }
   // tolerances: ΔR, ΔVt, Δβ… in percent; the type's default clears the part's own
   for (const p of toleranceParams(e)) {
@@ -71,8 +73,8 @@ export function settableProperties(e: CircuitElm, model?: SimulationModel): Sett
   // a library power MOSFET with a thermal model: its heatsink in °C/W (free air clears it)
   const freeAir = e instanceof SpiceMosfetElm ? e.freeAirRthca() : null;
   if (e instanceof SpiceMosfetElm && freeAir !== null) {
-    out.push({ label: "Heatsink", symbols: PROPERTY_SYMBOLS.Heatsink, prepare: (raw) => {
-      const v = parseSI(raw, "°C/W");
+    out.push({ label: "Heatsink", symbols: PROPERTY_SYMBOLS.Heatsink, unit: "°C/W", prepare: (raw) => {
+      const v = readValue(raw, "°C/W");
       if (!(v > 0)) throw new Error("Heatsink: use a thermal resistance above 0 °C/W");
       return () => { e.heatsink = v === freeAir ? null : v; model?.toleranceChanged(); };
     } });
@@ -87,7 +89,7 @@ export function settableProperties(e: CircuitElm, model?: SimulationModel): Sett
   const card = model?.isCustomModel(e) ? model.modelCard(e) : null;
   if (model && card) {
     for (const param of modelParams(card.type, spicePolarity(e))) {
-      out.push({ label: param.label, symbols: [param.key], prepare: (raw) => prepareModel(model, e, [param.key, raw]) });
+      out.push({ label: param.label, symbols: [param.key], unit: param.unit, prepare: (raw) => prepareModel(model, e, [param.key, raw]) });
     }
   }
   return out;
@@ -98,19 +100,24 @@ export const settableName = (p: Settable) => p.symbols.length ? `${p.label} (${p
 
 /** Prepare before opening an undo transaction; reject malformed values without dirtying the sheet. */
 export function prepareProperty(e: CircuitElm, words: string[], model?: SimulationModel): () => void {
+  return namedProperty(e, words.slice(0, -1), model).prepare(words.at(-1)!);
+}
+
+/** The property the words name, the part's main one without words. */
+export function namedProperty(e: CircuitElm, words: string[], model?: SimulationModel): Settable {
   const props = settableProperties(e, model);
-  const key = loose(words.slice(0, -1).join(" "));
-  const prop = words.length === 1 ? props.find((p) => p.main)
+  const key = loose(words.join(" "));
+  const prop = !words.length ? props.find((p) => p.main)
     : props.find((p) => loose(p.label) === key) ?? props.find((p) => p.symbols.some((s) => loose(s) === key));
   if (!prop) throw new Error(`Property not found. Available: ${props.map(settableName).join(", ")}. Quote multi-word values.`);
-  return prop.prepare(words.at(-1)!);
+  return prop;
 }
 
 /** One of the part's own fields (CircuitJS's Edit dialog), set as its inspector field does. */
 function prepareField(e: CircuitElm, index: number, info: EditInfo, presentation: FieldPresentation, raw: string): () => void {
   const input: EditInput = { value: info.value, text: info.text, checked: info.checked, selected: info.selected };
   if (info.kind === "number") {
-    input.value = parseSI(raw, presentation.unit);
+    input.value = readValue(raw, presentation.unit);
     if (!Number.isFinite(input.value) || (info.positive && input.value <= 0) || (info.nonNegative && input.value < 0)) throw new Error(`${presentation.label}: invalid value`);
   } else if (info.kind === "check") {
     if (!/^(on|off)$/.test(raw)) throw new Error(`${presentation.label}: use on or off`);
@@ -147,7 +154,7 @@ export function prepareModel(model: SimulationModel, e: CircuitElm, words: strin
   const card = model.modelCard(e);
   const param = card && modelParams(card.type, spicePolarity(e)).find((p) => p.key === words[0].toLowerCase());
   if (!param) throw new Error("Unknown custom model parameter.");
-  const value = parseSI(words[1], param.unit);
+  const value = readValue(words[1], param.unit);
   if (!Number.isFinite(value)) throw new Error("Model parameter must be a finite number.");
   return () => model.setCustomParam(e, param.key, value === 0 && param.zeroIsNone ? null : value);
 }

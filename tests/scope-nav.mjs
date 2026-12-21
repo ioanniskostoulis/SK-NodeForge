@@ -26,7 +26,7 @@ assert.ok(ticks({ lo: 2.3, hi: 2.3 }, 8).values.length === 0, "an empty range ha
 assert.ok(ticks({ lo: -4, hi: 4 }, 8).values.includes(0), "zero is a line (drawn stronger)");
 // axis labels: one form of the unit across the axis, decimals from the step
 const fb = await build({ entryPoints: ["source/app/format.ts"], bundle: true, platform: "node", format: "esm", write: false });
-const { axisFormat, si, parseSI } = await import(`data:text/javascript;base64,${Buffer.from(fb.outputFiles[0].contents).toString("base64")}`);
+const { axisFormat, si, readValue } = await import(`data:text/javascript;base64,${Buffer.from(fb.outputFiles[0].contents).toString("base64")}`);
 const volts = axisFormat(1.5, 0.5, "V");
 assert.deepEqual([-0.5, 0, 0.5, 1, 1.5].map(volts), ["−0.5 V", "0.0 V", "0.5 V", "1.0 V", "1.5 V"], "never 500mV beside 1V");
 const milli = axisFormat(0.8, 0.2, "V");
@@ -38,6 +38,6 @@ console.log("Scope navigation passed: zoom, pan, box, scale round-trip, round gr
 // Display uses spaced units; both old compact values and spaced values remain editable.
 for (const [value, unit, shown] of [[4700, "Ω", "4.7 kΩ"], [300e-9, "F", "300 nF"], [5, "°C/W", "5 °C/W"], [0, "V", "0 V"], [-0.002, "A", "−2 mA"]]) {
   assert.equal(si(value, unit), shown);
-  for (const text of [shown, shown.replaceAll(" ", "")]) assert.ok(Math.abs(parseSI(text, unit) - value) <= Math.abs(value) * 1e-12);
+  for (const text of [shown, shown.replaceAll(" ", "")]) assert.ok(Math.abs(readValue(text, unit) - value) <= Math.abs(value) * 1e-12);
 }
 assert.equal(si(5, ""), "5", "unitless numbers have no trailing space");

@@ -145,10 +145,10 @@ export class MathTrace extends ScopeTrace {
 }
 
 /**
- * Scopes drawn on the schematic (CircuitJS's undocked scopes, Undock / Dock). Off for now: scopes
- * live in the scope panel only, and the ones a CircuitJS file places on the schematic open there.
+ * Scopes drawn on the schematic (CircuitJS's undocked scopes, Undock / Dock). Off for now by the owner's choice: scopes
+ * live in the scope panel only, and the ones a file places on the schematic open there. The tests turn it on.
  */
-export const SHEET_SCOPES = false;
+export const SHEET_SCOPES = { on: false };
 
 /** Manual vertical scale for one unit: per division and the value at the middle. */
 export interface ScopeScale {
@@ -166,6 +166,8 @@ interface ScopeNavState {
   scales: Map<string, ScopeScale>;
   fftX: Range | null;
   fftY: Range | null;
+  sweepX: Range | null;
+  sweepY: Map<string, Range>;
   xyAuto: boolean;
   xyManual: { x: ScopeScale; y: ScopeScale } | null;
 }
@@ -186,6 +188,9 @@ export interface ScopeView {
   /** A spectrum's frequency and magnitude ranges once navigated (null: automatic). */
   fftX: Range | null;
   fftY: Range | null;
+  /** A sweep result's ranges once navigated (null and none: fitted to the result). */
+  sweepX: Range | null;
+  sweepY: Map<string, Range>;
   /**
    * Measurement cursors (up to two, A then B): while live, times from the left edge of the plot
    * (they stay put on screen, and on a triggered waveform); while navigating, circuit times.
@@ -296,7 +301,7 @@ export class ScopeRuntime {
   /** Earlier views, for Zoom back (session only). */
   private navHistory: ScopeNavState[] = [];
   private navPushedAt = 0;
-  readonly view: ScopeView = { live: true, start: 0, span: 0, autoY: true, autoHeld: new Map(), scales: new Map(), fftX: null, fftY: null, cursors: [], trigger: { edge: 0, trace: 0, level: null } };
+  readonly view: ScopeView = { live: true, start: 0, span: 0, autoY: true, autoHeld: new Map(), scales: new Map(), fftX: null, fftY: null, sweepX: null, sweepY: new Map(), cursors: [], trigger: { edge: 0, trace: 0, level: null } };
   private sampleValues = new Float64Array(0);
   readonly audio: AudioCapture;
 
@@ -419,6 +424,7 @@ export class ScopeRuntime {
       live: v.live, start: v.start, span: v.span, liveSpan: v.liveSpan, autoY: v.autoY,
       scales: new Map([...v.scales].map(([u, sc]) => [u, { ...sc }])),
       fftX: v.fftX && { ...v.fftX }, fftY: v.fftY && { ...v.fftY },
+      sweepX: v.sweepX && { ...v.sweepX }, sweepY: new Map(v.sweepY),
       xyAuto: this.xyAuto, xyManual: this.xyManual && { x: { ...this.xyManual.x }, y: { ...this.xyManual.y } },
     });
     if (this.navHistory.length > 50) this.navHistory.shift();
@@ -433,7 +439,7 @@ export class ScopeRuntime {
     const s = this.navHistory.pop();
     if (!s) return;
     const v = this.view;
-    Object.assign(v, { live: s.live, start: s.start, span: s.span, liveSpan: s.liveSpan, autoY: s.autoY, fftX: s.fftX, fftY: s.fftY });
+    Object.assign(v, { live: s.live, start: s.start, span: s.span, liveSpan: s.liveSpan, autoY: s.autoY, fftX: s.fftX, fftY: s.fftY, sweepX: s.sweepX, sweepY: s.sweepY });
     v.scales = s.scales;
     this.xyAuto = s.xyAuto;
     this.xyManual = s.xyManual;
@@ -451,6 +457,8 @@ export class ScopeRuntime {
     this.view.scales.clear();
     this.view.autoHeld.clear();
     this.view.fftX = this.view.fftY = null;
+    this.view.sweepX = null;
+    this.view.sweepY = new Map();
     this.xyAuto = true;
   }
 
@@ -664,30 +672,21 @@ export class SimulationModel {
     this.selection.clear();
     this.designators.clear();
     if (designators) circuit.elements.forEach((e, i) => designators[i] && this.designators.set(e, designators[i]!));
-    this.dockSheetScopes();
+    if (this.dockSheetScopes()) this.sim.setElements(this.circuit.simulatedElements);
     this.assignDesignators();
     this.analyzeTopology();
     this.labelLayout = null;
   }
 
   /**
-   * With scopes on the schematic off: a file's scopes there move to the scope panel (each in a
-   * column of its own) and their elements go. Done after everything that refers to parts by index.
+   * With scopes on the schematic off: the ones there move to the scope panel (each in a column of its own) and their
+   * elements go; true when there were any. In a loaded file, done after everything that refers to parts by index.
    */
-  private dockSheetScopes(): void {
-    if (SHEET_SCOPES) return;
+  private dockSheetScopes(): boolean {
+    if (SHEET_SCOPES.on) return false;
     const elms = this.circuit.elements.filter((e): e is ScopeElm => e instanceof ScopeElm);
-    if (!elms.length) return;
-    for (const e of elms) {
-      const s = this.sheetScopes.get(e);
-      this.sheetScopes.delete(e);
-      if (!s) continue;
-      s.position = this.scopes.length ? Math.max(...this.scopes.map((x) => x.position)) + 1 : 0;
-      this.scopes.push(s);
-    }
-    this.circuit.elements = this.circuit.elements.filter((e) => !(e instanceof ScopeElm));
-    this.sim.useCircuitOptions(this.circuit.options);
-    this.sim.setElements(this.circuit.simulatedElements);
+    for (const e of elms) this.dockScope(e);
+    return elms.length > 0;
   }
 
   element(index: number): CircuitElm | null {
@@ -711,7 +710,7 @@ export class SimulationModel {
     this.sim.simRunning = true;
     this.stepDebt = 0;
     this.currentFlow.reset();
-    for (const s of this.scopes) s.reset();
+    for (const s of this.allScopes) s.reset();
   }
 
 
@@ -798,6 +797,8 @@ export class SimulationModel {
    * simulator, designators, connectivity, sliders and scopes.
    */
   circuitChanged(): void {
+    this.syncSheetScopes();
+    this.dockSheetScopes();
     const els = new Set(this.circuit.elements);
     for (const ce of this.circuit.elements) ce.initBoundingBox();
     this.sim.useCircuitOptions(this.circuit.options);
@@ -816,8 +817,6 @@ export class SimulationModel {
       s.reset();
     }
     this.scopes = this.scopes.filter((s) => s.traces.length > 0);
-    this.syncSheetScopes();
-    this.dockSheetScopes();
     this.assignDesignators();
     this.analyzeTopology();
     this.labelLayout = null;
@@ -892,9 +891,11 @@ export class SimulationModel {
     // scope still in its place with the same traces keeps its view, time scale and X-Y axes; its
     // trigger comes from the snapshot below)
     const signature = (sc: ScopeRuntime) => sc.traces.map((t) => `${t instanceof MathTrace ? "math" : this.designator(t.elm) ?? "?"}:${t.value}`).join(",");
-    const views = this.scopes.filter((sc) => !sc.sweep).map((sc) => ({ signature: signature(sc), view: sc.view, speed: sc.speed, xyAuto: sc.xyAuto, xyManual: sc.xyManual }));
+    const viewsOf = (scopes: ScopeRuntime[]) => scopes.map((sc) => ({ signature: signature(sc), view: sc.view, speed: sc.speed, xyAuto: sc.xyAuto, xyManual: sc.xyManual }));
+    const panel = () => this.scopes.filter((sc) => !sc.sweep), sheet = () => [...this.sheetScopes.values()];
+    const panelViews = viewsOf(panel()), sheetViews = viewsOf(sheet());
     this.load(c, s.designators);
-    this.scopes.filter((sc) => !sc.sweep).forEach((sc, i) => {
+    const keep = (scopes: ScopeRuntime[], views: typeof panelViews) => scopes.forEach((sc, i) => {
       const kept = views[i];
       if (!kept || kept.signature !== signature(sc)) return;
       Object.assign(sc.view, { ...kept.view, trigger: sc.view.trigger });
@@ -902,6 +903,8 @@ export class SimulationModel {
       sc.xyAuto = kept.xyAuto;
       sc.xyManual = kept.xyManual;
     });
+    keep(panel(), panelViews);
+    keep(sheet(), sheetViews);
     // Undo must restore playback controls as well as the circuit and its time step.
     this.iterCount = c.options.iterCount;
     this.currentBar = c.options.currentBar;
@@ -1039,7 +1042,7 @@ export class SimulationModel {
     if (method) {
       this.sim.resetTime();
       this.stepDebt = 0;
-      for (const s of this.scopes) s.reset();
+      for (const s of this.allScopes) s.reset();
     }
     return method;
   }
@@ -1050,7 +1053,7 @@ export class SimulationModel {
     this.circuit.options.maxTimeStep = this.sim.maxTimeStep = this.sim.timeStep = dt;
     this.speedRatio = r;
     // scopes keep their time per division too
-    for (const s of this.scopes) s.retime(old, dt, this.sim.t);
+    for (const s of this.allScopes) s.retime(old, dt, this.sim.t);
   }
 
   /**
@@ -1071,6 +1074,11 @@ export class SimulationModel {
 
   /** Scopes drawn on the sheet (CircuitJS's undocked scopes), by their element. */
   sheetScopes = new Map<ScopeElm, ScopeRuntime>();
+
+  /** Every scope: the scope panel's, then those on the sheet. */
+  get allScopes(): ScopeRuntime[] {
+    return [...this.scopes, ...this.sheetScopes.values()];
+  }
 
   /** A scope's traces from its stored definition (parts by index), or null if none is left. */
   private scopeFromSpec(spec: ScopeSpec): ScopeRuntime | null {
@@ -1105,7 +1113,10 @@ export class SimulationModel {
     return s;
   }
 
-  /** Scopes for the scope elements on the sheet: new ones read, deleted ones dropped, traces kept to parts that exist. */
+  /**
+   * Scopes for the scope elements on the sheet: new ones read, deleted ones dropped, traces kept to parts that exist. A
+   * scope left without a trace goes, as it does in the scope panel.
+   */
   private syncSheetScopes(): void {
     const els = new Set(this.circuit.elements);
     for (const [elm, s] of this.sheetScopes) {
@@ -1118,6 +1129,10 @@ export class SimulationModel {
       if (kept.length !== s.traces.length) {
         s.traces.splice(0, s.traces.length, ...kept);
         s.reset();
+      }
+      if (!kept.length) {
+        this.sheetScopes.delete(elm);
+        this.circuit.elements = this.circuit.elements.filter((e) => e !== elm);
       }
     }
     for (const e of this.circuit.elements) {
@@ -1498,6 +1513,13 @@ export class SimulationModel {
     scope.reset();
   }
   removeScope(id: number): void {
+    for (const [elm, s] of this.sheetScopes) {
+      if (s.id !== id) continue;
+      s.reset();
+      this.sheetScopes.delete(elm);
+      this.circuit.elements = this.circuit.elements.filter((e) => e !== elm);
+      return;
+    }
     const i = this.scopes.findIndex((s) => s.id === id);
     if (i >= 0) this.scopes.splice(i, 1)[0].reset();
     this.arrangeScopes();

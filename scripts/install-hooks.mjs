@@ -1,4 +1,4 @@
-// Install the local Git hook used by GitHub Desktop and command-line commits.
-import { installVersionHook } from "forge-shell/scripts/version-hook";
+// Delete the local Git hook an earlier version installed, which raised the version on every commit.
+import { removeVersionHook } from "forge-shell/scripts/version-hook";
 
-installVersionHook({ marker: "# NodeForge automatic patch version hook" });
+removeVersionHook({ marker: "# NodeForge automatic patch version hook" });

@@ -18,7 +18,8 @@ NodeForge opens on a welcome screen with New and Open. Circuits open as tabs of 
 | Save | ⌘S | Writes a `.nfg` file ([file format](FILE-FORMAT.md)); a circuit opened from `.txt` or `.xml` is saved beside it as `.nfg` |
 | Close | ⌘W | Closes the tab; a circuit with unsaved edits offers Save, Discard and Cancel |
 | Next tab | ⌃Tab | Selects the next tab |
-| Export | File › Export as | Writes CircuitJS XML or text, an `.nfg` copy or a SPICE netlist |
+| Export | File › Export as | Writes CircuitJS XML or text, an `.nfg` copy, a SPICE netlist, or an image of the selected parts |
+| Export an image | File › Export… (⇧⌘E) | Writes the schematic as a PNG or JPEG drawing with the options last used. File › Export with options… (⌥⌘E) and Selection as image first open a window with a preview and the options: format, resolution, title, margin, background, Show border, and whether designators and values are shown (Show designators, Show values). Cancel puts the options back. The fonts are in Settings › Export |
 | Example | File › Open example | Lists the 373 circuits of the CircuitJS library |
 | Open recent | File › Open recent | The last ten circuit files opened or saved, with Clear menu (desktop) |
 | Autosave | File › Autosave | Off, after 1 or 5 minutes, or when the window loses focus; only a circuit that has an `.nfg` file is saved (desktop) |
@@ -68,6 +69,7 @@ Navigation is the same on the schematic and in the scopes.
 | Traces | A click on a trace in the legend opens its menu: trigger on it, listen to it, or make a math trace (sum, difference, product or quotient with another trace, integral or derivative). Math traces are saved and have their own Remove. |
 | Measurements | Peak, minimum, peak-to-peak, average, RMS and overshoot; frequency, period, duty cycle, pulse width, rise and fall time (10% to 90%) and phase to the first trace; energy, energy per cycle and efficiency to the first power trace. The values describe the visible data. A click places cursor A, a second click places B, and a third moves the nearer. With both placed, the measurements cover the stretch between them. |
 | Arrangement | A drag of the header of a scope moves it. A drop near the left or right edge of another scope makes a separate column, and a drop on the upper or lower half stacks. Esc, or a release outside the panel, cancels. A move keeps recordings and audio choices, can be undone and is saved. Column dividers resize side-by-side scopes, and a double click gives equal widths. |
+| On the schematic | Scopes are shown only in the Scopes panel. The ones a CircuitJS file places on the schematic open there, each in a column of its own. |
 | Sweeps | `dcsweep`, `stepsweep` (runs overlaid) and `ac` (Bode plot) open a scope with the result. A sweep scope is not saved. Run and Reset run it again on the circuit as it is. DC sweep… and AC sweep… on a source write the command for editing. |
 | Persistence | Scope settings, views and triggers are saved with the circuit. |
 

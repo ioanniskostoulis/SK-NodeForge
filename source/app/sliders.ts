@@ -1,7 +1,7 @@
 // Adjustable circuit sliders share one configuration path for Properties and the console.
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 import { adjustablePosition, editInfos, getEditInfo, type CircuitElm } from "../engine";
-import { parseSI } from "./format";
+import { readValue } from "./format";
 import { type SimulationModel, type Slider, unitForEditName } from "./model";
 import { presentField } from "./properties";
 
@@ -28,7 +28,7 @@ export function sliderFieldNamed(part: CircuitElm, name: string): SliderField {
 
 export function sliderNumbers(field: SliderField, words: string[]): [number, number, number, number] {
   if (words.length !== 4) throw new Error("Enter minimum, maximum, value and step.");
-  const values = words.map((word) => parseSI(word, field.unit));
+  const values = words.map((word) => readValue(word, field.unit));
   const [min, max, value, step] = values;
   if (values.some((number) => !Number.isFinite(number)) || !(max > min) || step < 0 || value < min || value > max)
     throw new Error("Use finite numbers with minimum < maximum, value inside that range, and step ≥ 0 (0 is continuous).");

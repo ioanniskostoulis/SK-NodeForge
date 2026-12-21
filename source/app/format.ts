@@ -1,6 +1,7 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 
 import { numberText } from "forge-shell/app/formats";
+import { expandPrefix, parseQuantity } from "forge-shell/app/quantity";
 import { formatNumber, SI_PREFIXES } from "forge-shell/app/number-format";
 
 /** A line that carries numbers ("V = 4.7 mV"), each written in the format Settings chose; names keep their digits. */
@@ -47,29 +48,12 @@ export function axisFormat(max: number, step: number, unit: string): (v: number)
   };
 }
 
-const MULTIPLIERS: Record<string, number> = { T: 1e12, G: 1e9, M: 1e6, k: 1e3, K: 1e3, m: 1e-3, u: 1e-6, "µ": 1e-6, "μ": 1e-6, n: 1e-9, p: 1e-12, f: 1e-15 };
-
 /**
- * Parse a typed value with an optional SI prefix and unit (CircuitJS's EditDialog.parseUnits):
- * "4.7k", "10u", "2.2 µF", "1M" (mega; "m" is milli), "5e-3". Returns NaN if it isn't a number.
+ * The one reader of a typed value outside a field (the Terminal, a slider's text), built on the shell's: "4.7k", "4k7",
+ * "10u", "2.2 µF", "2meg" ("M" is mega, "m" milli), "5e-3". NaN for anything else, a value in another kind of unit ("5V"
+ * in Ω) included. The decimal mark is a point, so a comma is refused.
  */
-/** A time typed as a number with an optional SI prefix and an optional "s" ("50ns", "1 ms", "2e-6"); NaN for anything
- * else, such as a value in another unit ("5V"), which parseSI would read as 5. */
-export function parseTime(text: string): number {
-  return /^[-+]?\d*\.?\d+(?:e[-+]?\d+)?\s*(?:meg|[TGMkKmuµμnpf])?s?$/i.test(text.trim()) ? parseSI(text.replace(/μ/g, "µ"), "s") : NaN;
-}
-
-export function parseSI(text: string, unit = ""): number {
-  let s = text.trim().replace(/,/g, ".").replace(/−/g, "-");
-  // a trailing unit symbol is optional
-  for (const u of [unit, "Ω", "ohms", "ohm", "Hz", "F", "H", "V", "A", "W", "s", "°"]) {
-    if (u && s.endsWith(u) && s.length > u.length) {
-      s = s.slice(0, -u.length).trim();
-      break;
-    }
-  }
-  if (/meg$/i.test(s)) return Number(s.slice(0, -3)) * 1e6;
-  const m = MULTIPLIERS[s.slice(-1)];
-  if (m !== undefined && s.length > 1) return Number(s.slice(0, -1).trim()) * m;
-  return s === "" ? NaN : Number(s);
-}
+export const readValue = (text: string, unit: string): number => {
+  const plain = text.trim().replace(/−/g, "-");
+  return parseQuantity(expandPrefix(plain, unit), unit);
+};

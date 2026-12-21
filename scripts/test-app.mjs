@@ -16,7 +16,19 @@ await build({ entryPoints: ["tests/schematic-image.ts"], bundle: true, platform:
 await build({ entryPoints: ["tests/display-options.ts"], bundle: true, platform: "node", format: "cjs", keepNames: true,
   define: { "import.meta.url": JSON.stringify("http://localhost/app.js") }, outfile: "build/tests/display-options.cjs", logLevel: "error" });
 
+await build({ entryPoints: ["tests/list-order.ts"], bundle: true, platform: "node", format: "cjs", keepNames: true,
+  define: { "import.meta.url": JSON.stringify("http://localhost/app.js") }, outfile: "build/tests/list-order.cjs", logLevel: "error" });
+
+await build({ entryPoints: ["tests/scope-sweep.ts"], bundle: true, platform: "node", format: "cjs", keepNames: true,
+  define: { "import.meta.url": JSON.stringify("http://localhost/app.js") }, outfile: "build/tests/scope-sweep.cjs", logLevel: "error" });
+
+await build({ entryPoints: ["tests/sheet-scopes.ts"], bundle: true, platform: "node", format: "cjs", keepNames: true,
+  define: { "import.meta.url": JSON.stringify("http://localhost/app.js") }, outfile: "build/tests/sheet-scopes.cjs", logLevel: "error" });
+
 const runs = [
+  ["--test", "build/tests/sheet-scopes.cjs"],
+  ["--test", "build/tests/scope-sweep.cjs"],
+  ["--test", "build/tests/list-order.cjs"],
   ["--test", "build/tests/inspector-menu-canvas.cjs"],
   ["scripts/test-settings.mjs"],
   ["scripts/test-console.mjs"],

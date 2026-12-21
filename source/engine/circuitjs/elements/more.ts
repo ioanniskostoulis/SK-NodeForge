@@ -761,8 +761,9 @@ export class ScopeElm extends CircuitElm {
   }
 
   override textLossless(): boolean {
-    // NodeForge: a scope rewritten by the app has both forms
-    return this.specXml === null || this.specText !== null;
+    // NodeForge: a scope rewritten by the app has both forms, but only XML holds NodeForge's own settings (nf…)
+    if (this.specXml === null) return true;
+    return this.specText !== null && !Object.keys(this.specXml.attributes).some((name) => name.startsWith("nf"));
   }
 
   override xmlChildren(): XmlNode[] {

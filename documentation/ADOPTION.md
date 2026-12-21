@@ -1,6 +1,6 @@
 # NodeForge adoption of forge-shell
 
-Pinned shell: 2.7.41 (OPEN-152). One row per part: what NodeForge takes from the shell, what it still draws or reads
+Pinned shell: 2.8.6 (OPEN-152). One row per part: what NodeForge takes from the shell, what it still draws or reads
 itself, and the card that moves what is left.
 
 ## Frame and desktop
@@ -25,18 +25,18 @@ itself, and the card that moves what is left.
 | Part | NodeForge | From the shell | Left in the app | Card |
 | --- | --- | --- | --- | --- |
 | Inspector sections, rows, sliders, Part details | inspector.ts, inspector-properties.ts, inspector-rows.ts | `parts`, `controls`, `select-control`, `hover-details` | which rows exist | |
-| Typed numbers and units | format.ts, inspector-rows.ts, console-edit.ts, console-scope.ts, sliders.ts | the shell takes a number only in the chosen format and hands the app plain text | the app reads prefixes and units itself (`parseSI`, `parseTime`, two patterns in console-scope.ts) | OPEN-184 |
+| Typed numbers and units | inspector-rows.ts, format.ts (`readValue`) | `prefixes` on fields; `quantity` (`expandPrefix`, `parseQuantity`) for the Terminal and sliders, which keep the decimal point | its own readers only where the shell has no such unit: temperature in the chosen unit (temperature.ts), the speed ratio ("100×", "2 ms/s", "1/1000"), the marker speed's "×", the seed (a whole number) | |
 
 ## Scopes and schematic
 
 | Part | NodeForge | From the shell | Left in the app | Card |
 | --- | --- | --- | --- | --- |
 | Scopes pane: time, X-Y, FFT | scope-tiles.ts, scope-nav.ts | `scope-pane`, `graph`, `graph-nav` | measurements and their legend text | |
-| DC sweep and Bode tiles | scope-tiles.ts | `graph` | no pan, zoom or fit; runs are not faint to strong; points not found are not legend notes | OPEN-153 |
-| Scopes on the schematic | model.ts `SHEET_SCOPES` (off) | `graph` | switched off until one can be navigated | OPEN-186 |
-| Model library | model-library-dialog.ts, app.css `.models-*` | `openDialog`, buttons, inputs | its own table, checkbox, address field and file input | OPEN-185 |
-| Export as image | schematic-image.ts, plot-style.ts | `raster-export`, `text-math` | written with no preview | OPEN-174 |
-| Look of the exported image | schematic-image.ts, plot-style.ts, renderer.ts | ink from the shell's `--mask` token | the figure's look and options | OPEN-163 |
+| DC sweep and Bode tiles | scope-tiles.ts | `scope-pane`, `graph` | the ranges kept with the scope, run strength, the notes' words | |
+| Scopes on the schematic (off: `SHEET_SCOPES` in model.ts) | sheet-scopes.ts, scope-tiles.ts | `scope-pane` over each scope's box; `graph` in an exported image | where the pane lies, and which presses are the sheet's | |
+| Model library | model-library-dialog.ts | `table` in `dialogs` pages, `checkbox`, drop-down, `text-field`, the shell's open dialog | which models are shown, and what an import's review holds | |
+| Export as image | main.ts, schematic-image.ts, settings-definition.ts | `export-files` with its window, `exportOptions` in the menu bar, `figureOptionSections`, `raster-export` | the Circuit section of the export window (Show designators, Show values), whose windows are titled Export circuit and Export selection | |
+| Look of the exported image | schematic-image.ts, renderer.ts, theme.ts | `figure-style`: paper, border, frame, title, line weights, text size and mathematics | the parts' symbols and where their labels go | |
 | Sheet and engine | canvas.ts, renderer.ts, model.ts, document.ts, wheel.ts, theme.ts, source/engine | `viewport`, `content-selection`, `canvas-marks`, `canvas-overlay`, `box-handles`, `wheel` | NodeForge's own work: the schematic, its palette (`dataColors` in forge.config.json), CircuitJS and SPICE | none |
 
 ## Open shell defects

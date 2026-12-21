@@ -9,7 +9,7 @@ import {
   adjustablePosition, adjustableValue, AudioInputElm, type CircuitElm, DataInputElm, type EditInfo, type EditInput, getEditInfo, PlaceholderElm, setEditInput,
   SpiceMosfetElm, spiceModelKind, type SpiceModelKind, spiceModelOf, spicePolarity, WireElm,
 } from "../engine";
-import { parseSI, si } from "./format";
+import { readValue, si } from "./format";
 import { type SimulationModel, type Slider, unitForEditName } from "./model";
 import { DEFAULT_TOLERANCES, tolerancePercent, toleranceParams } from "./tolerance";
 import { checkPercent, displayName, KIND_LABELS, modelLabel } from "./model-catalog";
@@ -264,7 +264,7 @@ function sliderRows(ctx: PropertiesContext, e: CircuitElm): RowPart[] {
 
 /** A typed value of a circuit slider, in the part's unit, as the slider's position; null when it is not one or outside the slider. */
 function typedPosition(s: Slider, unit: string, text: string): number | null {
-  const value = parseSI(text, unit);
+  const value = readValue(text, unit);
   if (!Number.isFinite(value) || value < s.adj.minValue || value > s.adj.maxValue) return null;
   return adjustablePosition(s.adj, value);
 }
@@ -285,7 +285,9 @@ function sliderGroup(ctx: PropertiesContext, e: CircuitElm): GroupPart | null {
   const max = slider?.adj.maxValue ?? (field.value > 0 ? field.value * 2 : field.value + span);
   // what is typed is kept as it is committed (on Enter, or when the field loses focus, before a button is clicked)
   const numbers = [min, max, field.value, slider?.adj.step ?? 0];
-  const typed = numbers.map((value) => showValue(value, field.unit));
+  // plain numbers at the six digits the fields show
+  const plain = (value: number) => String(Number(value.toPrecision(6)));
+  const typed = numbers.map(plain);
   const save = () => {
     let before: ReturnType<SimulationModel["snapshot"]> | null = null;
     try {
@@ -312,7 +314,7 @@ function sliderGroup(ctx: PropertiesContext, e: CircuitElm): GroupPart | null {
     key: SLIDER_GROUP, title: "Slider", folded: true,
     rows: [
       choiceRow("Property", String(field.index), fields.map((candidate): Choice => [String(candidate.index), candidate.name]), (value) => { fold.index = Number(value); ctx.redraw(); }),
-      ...["Minimum", "Maximum", "Value", "Step"].map((label, index) => numberRow(label, numbers[index], field.unit, { commit: (value) => { typed[index] = showValue(value, field.unit); } })),
+      ...["Minimum", "Maximum", "Value", "Step"].map((label, index) => numberRow(label, numbers[index], field.unit, { commit: (value) => { typed[index] = plain(value); } })),
       // Add, or Update and Remove: Remove is there only once the part has a slider
       buttonsRow("slider-actions", [{ label: slider ? "Update slider" : "Add slider", onClick: save }, { label: "Remove", hidden: !slider, onClick: remove }], "group"),
     ],

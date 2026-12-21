@@ -1,7 +1,8 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 
 import { OVERLAY_PICK } from "forge-shell/app/canvas-overlay";
-import { PLOT_STYLE } from "./plot-style";
+import type { GraphPalette } from "forge-shell/app/graph";
+import { FIGURE_STYLE } from "forge-shell/app/figure-style";
 import { lightAppearance, settings } from "./settings";
 
 const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
@@ -96,15 +97,22 @@ export const paperTheme: Theme = {
   positive: [0, 168 / 255, 60 / 255],
 };
 
-/** An exported image (plot-style.ts): PlotForge's black ink on white paper, with no voltage colour. */
+/** A scope's graph in an exported image: the figure's ink on its paper. */
+export const paperGraph: GraphPalette = {
+  surface: FIGURE_STYLE.paper, title: FIGURE_STYLE.ink, muted: FIGURE_STYLE.ink, readout: FIGURE_STYLE.paper, border: FIGURE_STYLE.ink, light: true,
+  grid: `color-mix(in srgb, ${FIGURE_STYLE.ink} 12%, transparent)`, gridStrong: `color-mix(in srgb, ${FIGURE_STYLE.ink} 35%, transparent)`,
+};
+
+/** An exported image: the figure's ink on its paper, with no voltage colour. */
 export const plotTheme: Theme = {
   ...paperTheme,
-  ink: PLOT_STYLE.ink,
-  valueText: PLOT_STYLE.ink,
-  designatorText: PLOT_STYLE.ink,
-  openPin: PLOT_STYLE.ink,
-  unsupported: PLOT_STYLE.ink,
-  unsupportedText: PLOT_STYLE.ink,
+  background: FIGURE_STYLE.paper,
+  ink: FIGURE_STYLE.ink,
+  valueText: FIGURE_STYLE.ink,
+  designatorText: FIGURE_STYLE.ink,
+  openPin: FIGURE_STYLE.ink,
+  unsupported: FIGURE_STYLE.ink,
+  unsupportedText: FIGURE_STYLE.ink,
   neutral: [0, 0, 0],
 };
 

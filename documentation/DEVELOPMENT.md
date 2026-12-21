@@ -21,7 +21,7 @@ NodeForge requires Node.js 22.12 or newer on macOS or Windows. The workflows use
 
 | Command | Action |
 |---|---|
-| `npm install` | Installs the dependencies and the local Git hook |
+| `npm install` | Installs the dependencies; `prepare` removes the old version hook |
 | `npm run build` | Bundles into `build/`, wiping and recopying `build/app` |
 | `npm run check` | Typechecks |
 | `npm test` | Builds, then runs the upstream regression tests; seven must pass |
@@ -115,7 +115,7 @@ The frame, tabs, menus, Terminal, Messages, dialogs, desktop helpers and the bui
 
 | Subject | Rule |
 |---|---|
-| Version | The owner edits `VERSION`. The commit hook copies it to `package.json` and `package-lock.json` and raises the patch number at each ordinary commit. The build fails when the three differ. |
+| Version | Raised once, by hand, in the release commit: `VERSION`, `package.json` and `package-lock.json` together. The build fails when the three differ. |
 | Changelog | `CHANGELOG.md` holds a `## <VERSION>` section at the top. Help › What's new and the release notes read it. |
 | Release | Release `v<VERSION>` receives both installers after the checks and both builds succeed. A push of documentation only does not build. |
 | Signing | Neither installer is signed or notarized. |

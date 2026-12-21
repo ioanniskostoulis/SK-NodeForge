@@ -54,6 +54,7 @@ The [.nfg format](user/FILE-FORMAT.md) is implemented in `source/engine/circuitj
 | `commands.ts` | One registry for menu items, shortcuts and console syntax |
 | `inspector.ts`, `properties.ts` | Right panel; names and units of properties |
 | `scopes.ts`, `scope-math.ts`, `recording.ts` | Scope drawing and navigation; cells, statistics and FFT; recordings with OPFS spill |
+| `sheet-scopes.ts` | Scopes on the schematic: the shell's scope pane over each scope's box. Off for now (`SHEET_SCOPES` in `model.ts`): scopes open in the Scopes panel only |
 | `canvas.ts`, `renderer.ts`, `symbols.ts`, `labels.ts` | Schematic, drawing, symbols and label placement |
 | `model-library.ts`, `model-catalog.ts`, `model-params.ts` | Model library, naming and custom models |
 | `messages.ts`, `terminal.ts`, `motion.ts`, `wheel.ts` | Re-exports or thin wrappers of the shell modules |

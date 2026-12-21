@@ -3,8 +3,10 @@ import { currentShape, type CurrentShape } from "./current-flow";
 import { createSettingsStore } from "forge-shell/app/settings";
 import { settingsStorageKey } from "forge-shell/app/profile";
 import { forgeApp } from "./profile";
-import { isFontName } from "forge-shell/app/font-choice";
-import { BUILT_IN_PLOT_TEXT } from "./plot-style";
+import { FIGURE_OPTION_DEFAULTS, type FigureOptions, readFigureOptions } from "forge-shell/app/export-settings";
+import { OVERWRITE_CHOICES, type OverwriteChoice } from "forge-shell/app/export-plan";
+import { FONT_FALLBACK, isFontName } from "forge-shell/app/font-choice";
+import { IMAGE_FORMATS } from "./export-formats";
 import { resolveAppearance } from "forge-shell/app/shell-preferences";
 import { frameStore, type AppSettings, type FrameSettings } from "forge-shell/app/create-app";
 
@@ -44,15 +46,13 @@ export interface NodeForgeSettings {
   adjustExpanded: boolean;
   propertiesExpanded: boolean;
   pointerExpanded: boolean;
-  /** Settings › Export › Image: how the schematic is written as an image (schematic-image.ts). */
-  imageFormat: "png" | "jpeg";
-  imageDpi: number;
-  imageJpegQuality: number;
-  /** Whether the title is drawn above the schematic, and its text (mathematics between dollar signs). */
-  imageTitleShown: boolean;
-  imageTitle: string;
-  imageTitlePt: number;
-  /** The figure's text and maths fonts (PlotForge's Libertinus Serif and Libertinus Math by default). */
+  /** The export window's options, as last used (schematic-image.ts): the shell's for a figure, and the circuit's own. */
+  figure: FigureOptions;
+  figureDesignators: boolean;
+  figureValues: boolean;
+  /** Settings › Export: what happens when an exported file's name is taken. */
+  exportExists: OverwriteChoice;
+  /** The figure's text and maths fonts. */
   imageFont: string;
   imageMathFont: string;
 }
@@ -79,23 +79,28 @@ const APP_DEFAULTS: NodeForgeSettings = {
   adjustExpanded: false,
   propertiesExpanded: true,
   pointerExpanded: true,
-  imageFormat: "png",
-  imageDpi: 300,
-  imageJpegQuality: 90,
-  imageTitleShown: false,
-  imageTitle: "",
-  imageTitlePt: BUILT_IN_PLOT_TEXT.titlePt,
-  imageFont: BUILT_IN_PLOT_TEXT.font,
-  imageMathFont: BUILT_IN_PLOT_TEXT.mathFont,
+  figure: { ...FIGURE_OPTION_DEFAULTS },
+  figureDesignators: true,
+  figureValues: true,
+  exportExists: "ask",
+  imageFont: FONT_FALLBACK.text.shipped,
+  imageMathFont: FONT_FALLBACK.math.shipped,
 };
 
 const RANGES: Partial<Record<keyof NodeForgeSettings, [number, number]>> = {
   dotSpeed: [0.1, 5], relTol: [1e-9, 1],
-  imageDpi: [72, 1200], imageJpegQuality: [1, 100], imageTitlePt: [5, 36],
 };
 const CHOICES: Partial<Record<keyof NodeForgeSettings, readonly string[]>> = {
-  imageFormat: ["png", "jpeg"],
+  exportExists: OVERWRITE_CHOICES,
 };
+
+/** The stored options of an exported figure; before forge-shell 2.8.1 each was a setting of its own. */
+function restoreFigure(stored: Record<string, unknown>): FigureOptions {
+  return readFigureOptions(stored.figure ?? {
+    format: stored.imageFormat, dpi: stored.imageDpi, quality: stored.imageJpegQuality,
+    showTitle: stored.imageTitleShown, title: stored.imageTitle, titleSize: stored.imageTitlePt,
+  }, IMAGE_FORMATS);
+}
 
 /** NodeForge's keys as the application part of the frame's store: defaults, and how a stored value is read. */
 function restoreAppSettings(stored: Record<string, unknown>): NodeForgeSettings {
@@ -116,7 +121,7 @@ function restoreAppSettings(stored: Record<string, unknown>): NodeForgeSettings 
   if (typeof stored.hoverCard !== "boolean" && stored.showReadout === false) loaded.hoverCard = false;
   // the NodeForge engine was saved as "accurate" before it was named
   loaded.solver = stored.solver === "circuitjs" ? "circuitjs" : "nodeforge";
-  for (const key of ["imageDpi", "imageJpegQuality"] as const) loaded[key] = Math.round(loaded[key] as number);
+  loaded.figure = restoreFigure(stored);
   for (const key of ["imageFont", "imageMathFont"] as const) if (!isFontName(loaded[key])) loaded[key] = APP_DEFAULTS[key];
   loaded.currentShape = typeof stored.currentShape === "string" ? currentShape(stored.currentShape) ?? APP_DEFAULTS.currentShape : APP_DEFAULTS.currentShape;
   return loaded as unknown as NodeForgeSettings;

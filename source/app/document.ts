@@ -2,7 +2,7 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 
 import {
-  BatteryElm, BoxElm, ChipElm, Circuit, type CircuitElm, type CircuitFormat, constructElement, createNew, partClass, CrossSwitchElm, CustomTransformerElm, DCMotorElm, type ElmClass, GroundElm, GyratorElm, MosfetElm, RailElm, SwitchElm, ThreePhaseMotorElm, TappedTransformerElm, TransformerElm, TransLineElm, VoltageElm, WireElm, writeCircuit,
+  BatteryElm, BoxElm, ChipElm, Circuit, type CircuitElm, type CircuitFormat, constructElement, createNew, partClass, CrossSwitchElm, CustomTransformerElm, DCMotorElm, type ElmClass, GroundElm, GyratorElm, MosfetElm, RailElm, ScopeElm, scopeElmSpec, setScopeElmSpec, SwitchElm, ThreePhaseMotorElm, TappedTransformerElm, TransformerElm, TransLineElm, VoltageElm, WireElm, writeCircuit,
   AnalogSwitchElm, ComparatorElm, DarlingtonElm, DPDTSwitchElm, GateElm, MBBSwitchElm, NortonAmpElm, OpAmpElm, OpAmpRealElm, PotElm, RelayElm, SCRElm, Switch2Elm, TransistorElm, TriacElm, TriodeElm, TriStateElm, UnijunctionElm,
   chooseFormat, WattmeterElm, OTAElm, OptocouplerElm, MotorProtectionSwitchElm, SYMBOL_FLIP_X, SYMBOL_FLIP_Y, SYMBOL_SWAP_XY,
 } from "../engine";
@@ -681,16 +681,38 @@ export function flipSelection(model: SimulationModel, horizontal: boolean, grid:
 export function copySelection(model: SimulationModel): string | null {
   const els = model.circuit.elements.filter((e) => model.selection.has(e));
   if (!els.length) return null;
+  // a scope on the sheet names its parts by number: renumbered to the copied parts, or left out when one is not copied
+  model.snapshot();
+  const at = new Map(els.map((e, i) => [model.circuit.elements.indexOf(e), i] as const));
+  const stored = els.flatMap((e) => e instanceof ScopeElm ? [{ e, text: e.specText, xml: e.specXml }] : []);
+  const left = new Set<CircuitElm>(stored.filter(({ e }) => !renumberScope(e, (i) => at.get(i))).map(({ e }) => e));
   const c = new Circuit();
   c.options = { ...model.circuit.options };
-  c.elements = els;
-  return writeCircuit(c, chooseFormat(c, "text"));
+  c.elements = els.filter((e) => !left.has(e));
+  const text = c.elements.length ? writeCircuit(c, chooseFormat(c, "text")) : null;
+  for (const { e, text: specText, xml } of stored) Object.assign(e, { specText, specXml: xml });
+  return text;
+}
+
+/** Give the parts a sheet scope shows new numbers; false when one has none. */
+function renumberScope(e: ScopeElm, number: (index: number) => number | undefined): boolean {
+  const spec = scopeElmSpec(e);
+  if (!spec) return false;
+  let found = true;
+  const renumber = (index: number) => number(index) ?? ((found = false), index);
+  setScopeElmSpec(e, {
+    ...spec, plots: spec.plots.map((p) => ({ ...p, elementIndex: renumber(p.elementIndex) })),
+    expr: spec.expr?.map((x) => ({ ...x, text: x.text.replace(/#(\d+)/g, (_, n: string) => `#${renumber(Number(n))}`) })),
+  });
+  return found;
 }
 
 /** Add clipboard text to the circuit, offset by (dx, dy), and select what was added. */
 export function pasteText(model: SimulationModel, text: string, dx: number, dy: number): CircuitElm[] {
   const c = Circuit.parse(text);
   for (const e of c.elements) e.setPosition(e.x + dx, e.y + dy, e.x2 + dx, e.y2 + dy);
+  const base = model.circuit.elements.length;
+  for (const e of c.elements) if (e instanceof ScopeElm) renumberScope(e, (i) => base + i);
   model.circuit.elements.push(...c.elements);
   model.selection.clear();
   for (const e of c.elements) model.selection.add(e);

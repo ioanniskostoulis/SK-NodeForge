@@ -30,7 +30,7 @@ export function formatTemperature(celsius: number, digits = 6, unit: Temperature
  * unit; a suffix (C, F or K, with or without °) overrides it. NaN if it isn't one.
  */
 export function parseTemperature(text: string, unit: TemperatureUnit = settings.temperatureUnit): number {
-  const match = text.trim().replace(/,/g, ".").match(/^([-+]?\d*\.?\d+(?:e[-+]?\d+)?)\s*(?:°?\s*([CFK]))?$/i);
+  const match = text.trim().match(/^([-+]?\d*\.?\d+(?:e[-+]?\d+)?)\s*(?:°?\s*([CFK]))?$/i);
   if (!match) return NaN;
   const typedUnit = (match[2]?.toUpperCase() as TemperatureUnit | undefined) ?? unit;
   return toCelsius(Number(match[1]), typedUnit);

@@ -6,7 +6,7 @@
 import type { ButtonSpec } from "forge-shell/app/controls";
 import type { LucideIconName } from "forge-shell/app/lucide-icons";
 import type { RowPart } from "forge-shell/app/parts";
-import { parseSI, si } from "./format";
+import { si } from "./format";
 
 /** Units already scaled, or compound: shown as plain numbers (no SI prefix). */
 const PLAIN_UNITS = /^(%|°|°C|°C\/W|nm|Ah|V\/µs|V\/ns|kg·m²|N·m\/A|N·m·s|µm²\/V·s|A\/V²|1\/V)$/;
@@ -31,7 +31,7 @@ export interface NumberOptions {
   disabled?: boolean;
   /** How the value is written, where it is not an SI number of `unit` (a temperature in the app's unit, a whole number). */
   show?(value: number): string;
-  /** How typed text is read, NaN when it is not a number; engineering prefixes and a typed unit by default (`parseSI`). */
+  /** How typed text is read, NaN when it is not a number; by default the shell reads it (prefixes and a typed unit). */
   read?(text: string): number;
   /** What a refused entry asks for, after "Invalid <label>." (default: a number in the unit). */
   expects?: string;
@@ -49,11 +49,12 @@ export interface NumberOptions {
  */
 export function numberRow(label: string, value: number, unit: string, options: NumberOptions): RowPart {
   const show = options.show ?? ((v: number) => showValue(v, unit));
-  const read = options.read ?? ((text: string) => parseSI(text, unit));
-  const parse = (text: string): number | null => {
+  // The shell reads and refuses typed numbers (`prefixes`, OPEN-181); `read` stays only for a value the shell has no unit for.
+  const read = options.read;
+  const parse = read ? (text: string): number | null => {
     const number = read(text);
     return Number.isFinite(number) ? number : null;
-  };
+  } : undefined;
   const expects = options.expects ?? `Enter a number${unit ? ` in ${unit}` : ""}.`;
   return {
     ...(options.id ? { id: options.id } : {}),
@@ -62,8 +63,8 @@ export function numberRow(label: string, value: number, unit: string, options: N
       label, type: unit ? "number+unit" : "number", value, unit: unit || null, editable: "step", step: options.step ?? decadeStep(value),
       width: "fill", disabled: options.disabled ?? false, tip: options.tip ?? null,
       onCommit: (next) => { options.commit(Number(next)); return true; },
-      parse, shownText: (v) => show(Number(v)), editText: (v) => show(Number(v)),
-      reason: (text) => (parse(text) === null ? `Invalid ${label.toLowerCase()}. ${expects}` : null),
+      ...(parse ? { parse, reason: (text: string) => (parse(text) === null ? `Invalid ${label.toLowerCase()}. ${expects}` : null) } : { prefixes: true }),
+      shownText: (v) => show(Number(v)), editText: (v) => show(Number(v)),
     },
   };
 }

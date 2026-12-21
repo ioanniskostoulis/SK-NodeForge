@@ -24,7 +24,7 @@ for (const item of welcome.filter((entry) => entry.id !== "view.current.steady-a
 }
 const byId = (list, id) => list.find((item) => item.id === id);
 for (const id of ["file.new", "file.open", "file.recent.0", "file.recent.clear", "file.autosave.off", "view.inspector", "view.theme.dark", "view.show-current", "view.symbols.iec", "sim.solver.circuitjs", "app.settings", "about.licenses"]) assert.notEqual(byId(welcome, id).enabled, false, id);
-for (const id of ["file.save", "file.close", "edit.undo", "view.zoomIn", "sim.toggle", "scopes.stack", "file.export-nfg"]) assert.equal(byId(welcome, id).enabled, false, id);
+for (const id of ["file.save", "file.close", "edit.undo", "view.zoomIn", "sim.toggle", "scopes.stack", "file.export-nfg", "file.export", "file.exportOptions"]) assert.equal(byId(welcome, id).enabled, false, id);
 assert.ok(welcome.filter((item) => item.id.startsWith("draw.")).every((item) => item.enabled === false), "part tools");
 assert.ok(welcome.filter((item) => item.id.startsWith("file.examples.")).length > 300, "every library circuit is in Open example");
 assert.ok(welcome.filter((item) => item.id.startsWith("file.examples.")).every((item) => item.enabled !== false), "examples open from the welcome screen");

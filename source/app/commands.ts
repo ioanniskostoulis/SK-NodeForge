@@ -16,7 +16,7 @@ export type { CommandSpec, MenuCommandSpec } from "forge-shell/app/command-spec"
 
 /** The shell's standard actions NodeForge has; their menu items, keys and Terminal commands come from the shell. */
 export const STANDARD: StandardAction[] = [
-  "file.new", "file.newWindow", "file.open", "file.save", "file.saveAs", "file.close",
+  "file.new", "file.newWindow", "file.open", "file.save", "file.saveAs", "file.export", "file.exportOptions", "file.close",
   "app.settings",
   "edit.undo", "edit.redo", "edit.cut", "edit.copy", "edit.paste", "edit.duplicate", "edit.delete", "edit.selectAll",
   "view.zoomIn", "view.zoomOut", "view.fit", "view.actualSize", "view.inspector", "view.bottomPanel",
@@ -157,8 +157,8 @@ const OLDER_SCOPE_FORMS = syntaxPattern([
 
 /** What the registry keeps beside a definition's own entry: the completions typed values have, and a menu item and action. */
 const REGISTRY_EXTRAS: Record<string, Partial<CommandSpec>> = {
-  reltol: { choices: ["0.1%", "0.01%", "0.001%", "0.0001%"] },
-  accuracy: { choices: ["0.1%", "0.01%", "0.001%", "0.0001%", "check"] },
+  reltol: { choices: ["0.0001%", "0.001%", "0.01%", "0.1%"] },
+  accuracy: { choices: ["0.0001%", "0.001%", "0.01%", "0.1%", "check"] },
   models: { choices: ["diode", "zener", "nmos", "pmos", "njf", "pjf", "npn", "pnp", "import", "check"] },
   show: { choices: ["current", "voltage", "values", "readout", "jumps"] },
   slider: { choices: ["remove", "help"] },
@@ -247,7 +247,6 @@ export const MENU_ONLY_COMMANDS: MenuCommandSpec[] = [
   { id: "file.export-xml", label: "CircuitJS XML…" },
   { id: "file.export-text", label: "CircuitJS text…" },
   { id: "file.export-spice", label: "SPICE netlist…" },
-  { id: "file.export-image", label: "Image…" },
   { id: "file.export-selection-image", label: "Selection as image…" },
   { id: "sim.recommend", label: "Recommend settings…" },
   { id: "sim.background-analysis", label: "Analyze circuits in background" },

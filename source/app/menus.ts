@@ -116,7 +116,7 @@ export function defineNodeForgeMenuBar(draw: DrawItem[], library: Library): Node
         ...(library.root.length ? [{ type: "submenu", id: "file.examples", name: "Open example", requires: "none", items: library.root.map(exampleItem) } as const] : []),
         { type: "submenu", id: "file.export-as", name: "Export as", requires: "document", items: [
           action("file.export-nfg"), action("file.export-xml"), action("file.export-text"), action("file.export-spice"), separator,
-          action("file.export-image"), action("file.export-selection-image", "selection"),
+          action("file.export-selection-image", "selection"),
         ] },
       ],
       edit: [
@@ -171,7 +171,7 @@ export function defineNodeForgeMenuBar(draw: DrawItem[], library: Library): Node
         action("models.library"),
       ] },
     ],
-    hide: HIDDEN, commands: APP_COMMANDS,
+    hide: HIDDEN, exportOptions: true, commands: APP_COMMANDS,
   });
   return { defined, toolClass, exampleFile };
 }
@@ -213,10 +213,11 @@ export function availableWithoutDocument(id: string): boolean {
   return STANDARD_WITHOUT_DOCUMENT.test(id) || !!builtFrom?.free.has(id);
 }
 
-/** The application's own state of an item: Undo and Redo by the circuit's history, the steady arrows with the band. */
+/** The application's own state of an item: Undo and Redo by the circuit's history, Export with a circuit open, the steady arrows with the band. */
 export function itemEnabled(state: MenuState, id: string): boolean | undefined {
   if (id === "edit.undo") return state.hasDocument && state.canUndo;
   if (id === "edit.redo") return state.hasDocument && state.canRedo;
+  if (id === "file.export" || id === "file.exportOptions") return state.hasDocument;
   if (id === "view.current.steady-arrows") return settings.currentSteadyBand;
   return undefined;
 }

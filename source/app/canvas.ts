@@ -173,6 +173,10 @@ export class CanvasView {
     this.zoom(scale / this.viewport.scale);
   }
 
+  /** A press or a wheel over a scope on the sheet where the scope has no use for it: the sheet's, as on any part. */
+  takePress(e: PointerEvent): void { this.onPointerDown(e); }
+  takeWheel(e: WheelEvent): void { this.onWheel(e); }
+
   private onWheel(e: WheelEvent): void {
     e.preventDefault();
     const [x, y] = this.local(e);

@@ -30,7 +30,7 @@ const EXPORT = command({
   name: "export", group: "File", summary: "Export the active circuit, or its schematic as an image",
   details: [
     "The browser downloads the export.",
-    "An image is the schematic as a drawing, black on white in a black frame, at the resolution of settings image-dpi, with the title of settings image-title above it when settings image-title-shown is on. A selection draws only the selected parts and wires.",
+    "An image is the schematic as a drawing, with the options last chosen in the export window. A selection draws only the selected parts and wires.",
   ],
   example: "export png selection",
   options: [
@@ -40,7 +40,7 @@ const EXPORT = command({
     option("spice", "", "SPICE netlist", { details: ["Unsupported SPICE components are reported."] }),
     option("png", "[selection]", "The schematic as a PNG image"),
     option("jpeg", "[selection]", "The schematic as a JPEG image"),
-    option("image", "[selection]", "The schematic in the format of settings image-format"),
+    option("image", "[selection]", "The schematic in the format last chosen"),
   ],
 });
 const SPICE = bare("spice", "File", "Print the active circuit's SPICE netlist");

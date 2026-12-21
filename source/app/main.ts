@@ -19,7 +19,7 @@ import { partMenu as shellPartMenu, workspaceMenu } from "forge-shell/app/proper
 import {
   CircuitDocument, copySelection, deleteSelection, flipSelection, gridSize, MoveOperation, newSeed, pasteOffset, pasteText, rotateSelection,
 } from "./document";
-import { parseSI, parseTime, si, writtenNumbers } from "./format";
+import { readValue, si, writtenNumbers } from "./format";
 import { formatTemperature, parseTemperature, temperatureSymbol } from "./temperature";
 import { partGroups } from "./icons";
 import { circuitNotes, Inspector, timesRealTime } from "./inspector";
@@ -31,11 +31,12 @@ import { MEASURES, measureOn, setMeasure, WHOLE_CYCLES } from "./scope-measure";
 import { quantitiesFor } from "./scope-quantities";
 import { storesEnergy } from "./power";
 import { stepScale } from "./scope-math";
-import { audioRange, manualScales, MEASUREMENT_CURSORS, type ScopePanel, type ScopeSwitch, SCOPES_EMPTY, scopeTiles, scopeTraceName, setAutoY, setFFTAuto, setXYAuto } from "./scope-tiles";
+import { audioRange, manualScales, MEASUREMENT_CURSORS, type ScopePanel, type ScopeSwitch, SCOPES_EMPTY, type ScopeHost, scopeTile, scopeTiles, scopeTraceName, setAutoY, setFFTAuto, setXYAuto } from "./scope-tiles";
+import { createSheetScopes, type SheetScopes } from "./sheet-scopes";
 import type { ScopePane } from "forge-shell/app/scope-pane";
 import { ScopeAudio, type ScopeAudioMode } from "./scope-audio";
 import { bindSettingsStore, NODEFORGE_APP_SETTINGS, type NodeForgeSettings, onSettingsChange, settings, type Settings, updateSettings } from "./settings";
-import { schematicImage, type ImageFormat } from "./schematic-image";
+import { schematicImage } from "./schematic-image";
 import { TOOL_ACTIONS, toolStripParts } from "./tool-strip";
 import { circuitDocuments, type CircuitDocumentsHost, stampMeta, withoutCircuitExtension } from "./circuit-documents";
 import { availableWithoutCircuit, bindPartCommand, bindScopeCommand, CONSOLE_COMMANDS, ITEMS, menuCommand, plotToScope, SCOPE_COMMAND, SHARED, STANDARD, WORKSPACE } from "./commands";
@@ -53,12 +54,13 @@ import { createTextInputState } from "forge-shell/app/text-input";
 import { createApp, type ForgeApp } from "forge-shell/app/create-app";
 import type { StatusBarState } from "forge-shell/app/status-bar";
 import { installWorkspaceKeys } from "forge-shell/app/workspace-keys";
-import { exportFiles } from "forge-shell/app/export-files";
-import { EXPORT_FORMATS } from "./export-formats";
+import { exportFiles, type ExportHost } from "forge-shell/app/export-files";
+import { effectiveBackground } from "forge-shell/app/export-settings";
+import { EXPORT_FORMATS, type ImageFormat } from "./export-formats";
 import { createHealthTracker, healthCommand } from "forge-shell/app/health";
 import { setReply } from "forge-shell/app/replies";
-import { NODEFORGE_SETTINGS } from "./settings-definition";
-import { partNamed, partsForList, prepareProperty, prepareModel, prepareTolerance, settableName, settableProperties, tokenizeConsole } from "./console-edit";
+import { exportSections, NODEFORGE_SETTINGS } from "./settings-definition";
+import { partNamed, partsForList, prepareProperty, namedProperty, prepareModel, prepareTolerance, settableName, settableProperties, tokenizeConsole } from "./console-edit";
 import { formatPartInfo, formatVerification, numberedTable } from "./console-format";
 import { findModels } from "./model-catalog";
 import { configureSlider, removeSlider, sliderFieldNamed, sliderFields, sliderNumbers } from "./sliders";
@@ -107,6 +109,7 @@ async function main(): Promise<void> {
   let doc = CircuitDocument.empty();
   let canvas!: CanvasView;
   let scopesPane!: ScopePane;
+  let sheetScopes!: SheetScopes;
   let inspector!: Inspector;
   let hoverDetails: ReturnType<typeof createHoverDetails> | null = null;
 
@@ -287,8 +290,19 @@ async function main(): Promise<void> {
       inspector.setModel(doc.model);
       return;
     }
+    // Export… writes the schematic with the options last used; the others open the export window first. The status bar says
+    // what was written, or why not
+    if (id === "file.export" || id === "file.exportOptions" || id === "file.export-selection-image") {
+      try {
+        const { lines = [] } = await exportImage(null, id === "file.export-selection-image", id !== "file.export");
+        note(lines.join(" "));
+      } catch (error) {
+        note(error instanceof Error ? error.message : String(error), "error");
+      }
+      return;
+    }
     // menu items the console does: run there, where the result (or why not) shows
-    const consoleLine = { "file.export-nfg": "export nfg", "file.export-xml": "export xml", "file.export-text": "export txt", "file.export-spice": "export spice", "file.export-image": "export image", "file.export-selection-image": "export image selection", "sim.power": "power" }[id];
+    const consoleLine = { "file.export-nfg": "export nfg", "file.export-xml": "export xml", "file.export-text": "export txt", "file.export-spice": "export spice", "sim.power": "power" }[id];
     if (consoleLine) {
       selectTab("terminal");
       await app.terminal.run(consoleLine);
@@ -591,7 +605,7 @@ async function main(): Promise<void> {
     d.edit(() => {
       m.setTimeStep(rec.timeStep);
       m.speedRatio = rec.speedRatio;
-      if (scopeSample !== null) for (const s of m.scopes) s.setSpeed(scopeSample / rec.timeStep, m.sim.t);
+      if (scopeSample !== null) for (const s of m.allScopes) s.setSpeed(scopeSample / rec.timeStep, m.sim.t);
     });
     inspector.setModel(m);
     edited();
@@ -682,10 +696,12 @@ async function main(): Promise<void> {
     let elm: ScopeElm | null = null;
     doc.edit(() => (elm = m.undockScope(s, x, y, 24 * g, 14 * g)));
     if (elm) {
+      // the whole circuit with its scope in view, the scope selected
       m.selection.clear();
-      m.selection.add(elm);
       run("view.fit");
+      m.selection.add(elm);
     }
+    edited();
   }
 
   function audioItems(s: ScopeRuntime): MenuEntry[] {
@@ -984,27 +1000,69 @@ async function main(): Promise<void> {
       ...(sheet
         ? [
           { label: "Dock in scope panel", action: () => {
-            doc.edit(() => m.dockScope(sheet));
+            scopeEdit(() => m.dockScope(sheet));
             updateSettings({ showBottomPanel: true });
             selectTab("scopes");
           } },
-          { label: "Delete", action: () => doc.edit(() => (m.circuit.elements = m.circuit.elements.filter((e) => e !== sheet))) },
+          { label: "Delete", action: () => scopeEdit(() => m.removeScope(s.id)) },
         ] as MenuEntry[]
         : [
           { label: "Stack with previous", action: s.position > 0 ? () => { doc.edit(() => m.stackScope(s)); edited(); } : undefined },
           { label: "Move to own column", action: m.isStacked(s) ? () => { doc.edit(() => m.unstackScope(s)); edited(); } : undefined },
-          ...(SHEET_SCOPES ? [{ label: "Undock onto schematic", action: () => undockScope(s) }] : []),
+          ...(SHEET_SCOPES.on ? [{ label: "Undock onto schematic", action: s.sweep ? undefined : () => undockScope(s) }] : []),
           { label: "Remove scope", action: () => { doc.edit(() => m.removeScope(s.id)); edited(); } },
         ] as MenuEntry[]),
     ];
   }
 
+  /**
+   * The schematic, or its selection, written as an image through the shell's export, with the options last chosen. `window`
+   * opens the export window first, which changes them; `format` is the one the Terminal was told, else the options' own.
+   */
+  async function exportImage(format: ImageFormat | null, selection: boolean, window: boolean): Promise<ConsoleResult> {
+    const target = doc;
+    const only = selection ? new Set(target.model.selection) : null;
+    const figure = () => (format ? { ...settings.figure, format } : settings.figure);
+    const render = () => schematicImage(target.model, {
+      figure: figure(), fonts: { font: settings.imageFont, mathFont: settings.imageMathFont },
+      designators: settings.figureDesignators, values: settings.figureValues, only,
+    });
+    const name = withoutCircuitExtension(target.name) + (selection ? " selection" : "");
+    const result = await exportFiles({
+      ...exportHost(),
+      ...(window ? { window: {
+        title: selection ? "Export selection" : "Export circuit",
+        sections: exportSections,
+        subscribe: onSettingsChange,
+        preview: async () => {
+          const { format, dpi, background } = figure();
+          const { bytes, width, height } = await render();
+          const transparent = effectiveBackground(background, format) === "transparent";
+          return { content: { kind: "image" as const, src: await dataUrl(bytes, `image/${format}`) }, width, height, dpi, transparent };
+        },
+      } } : {}),
+    }, () => [{ name, format: EXPORT_FORMATS.find((f) => f.id === figure().format)!, bytes: async () => (await render()).bytes }]);
+    if (!result) return { lines: ["Export cancelled."] };
+    return { lines: [`Exported ${result.written.map((path) => path.split(/[\\/]/).pop()).join(", ")} at ${figure().dpi} dpi.`] };
+  }
+
+  /** What every export is done with: never a circuit file or an open original, and a taken name as Settings says. */
+  const exportHost = (): ExportHost => ({
+    bridge: desktop ?? null, formats: EXPORT_FORMATS, overwrite: settings.exportExists,
+    protectedPaths: () => openDocs().flatMap((d) => (d.path ? [d.path] : [])),
+  });
+
+  /** Bytes as an address an image element can show. */
+  const dataUrl = (bytes: Uint8Array, mime: string) => new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(new Error("The preview could not be drawn."));
+    reader.readAsDataURL(new Blob([bytes as BlobPart], { type: mime }));
+  });
+
   /** Export one text file through the shell's export dialog (desktop); never a circuit file or an open original. */
   async function exportText(name: string, format: string, text: string, cancelled = "Export cancelled."): Promise<ConsoleResult> {
-    const result = await exportFiles({
-      bridge: desktop ?? null, formats: EXPORT_FORMATS, overwrite: "ask",
-      protectedPaths: () => openDocs().flatMap((d) => (d.path ? [d.path] : [])),
-    }, [{ name, format: EXPORT_FORMATS.find((f) => f.id === format)!, bytes: () => new TextEncoder().encode(text) }]);
+    const result = await exportFiles(exportHost(), [{ name, format: EXPORT_FORMATS.find((f) => f.id === format)!, bytes: () => new TextEncoder().encode(text) }]);
     if (!result) return { lines: [cancelled] };
     return { lines: [`Exported ${result.written.map((path) => path.split(/[\\/]/).pop()).join(", ")}.`] };
   }
@@ -1213,21 +1271,7 @@ async function main(): Promise<void> {
       return { lines: [saved ? "Saved." : "Save cancelled or failed."] };
     }
     if (command === "export" && /^(png|jpeg|image)\b/.test(arg)) {
-      const format: ImageFormat = args[0] === "image" ? settings.imageFormat : args[0] as ImageFormat;
-      const selection = args[1] === "selection";
-      const bytes = await schematicImage(doc.model, {
-        format, dpi: settings.imageDpi, jpegQuality: settings.imageJpegQuality,
-        title: settings.imageTitleShown ? settings.imageTitle : null, titlePt: settings.imageTitlePt,
-        font: settings.imageFont, mathFont: settings.imageMathFont,
-        only: selection ? new Set(doc.model.selection) : null,
-      });
-      const name = withoutCircuitExtension(doc.name) + (selection ? " selection" : "");
-      const result = await exportFiles({
-        bridge: desktop ?? null, formats: EXPORT_FORMATS, overwrite: "ask",
-        protectedPaths: () => openDocs().flatMap((d) => (d.path ? [d.path] : [])),
-      }, [{ name, format: EXPORT_FORMATS.find((f) => f.id === format)!, bytes: () => bytes }]);
-      if (!result) return { lines: ["Export cancelled."] };
-      return { lines: [`Exported ${result.written.map((path) => path.split(/[\\/]/).pop()).join(", ")} at ${settings.imageDpi} dpi.`] };
+      return exportImage(args[0] === "image" ? null : args[0] as ImageFormat, args[1] === "selection", false);
     }
     if (command === "export" || command === "spice") {
       const spice = command === "spice" || arg === "spice";
@@ -1321,7 +1365,7 @@ async function main(): Promise<void> {
     }
     if (command === "maxstep") {
       if (!arg) return { lines: [`Maximum time step: ${si(doc.model.sim.maxTimeStep, "s", true)}.`] };
-      const value = parseTime(arg);
+      const value = readValue(arg, "s");
       if (!Number.isFinite(value) || value <= 0) return { lines: ["maxstep: use a positive time such as 50ns"] };
       const before = si(doc.model.sim.maxTimeStep, "s");
       doc.edit(() => doc.model.setTimeStep(value)); edited(); inspector.setModel(doc.model); return { lines: [setReply("maximum time step", before, si(value, "s"))] };
@@ -1336,7 +1380,7 @@ async function main(): Promise<void> {
     if (command === "ramp") {
       const m = doc.model, now = () => m.circuit.options.startupRamp;
       if (arg) {
-        const v = arg.toLowerCase() === "off" ? 0 : parseTime(arg);
+        const v = arg.toLowerCase() === "off" ? 0 : readValue(arg, "s");
         if (!(v >= 0)) return { lines: [`${arg}: not a time`] };
         doc.edit(() => m.setStartupRamp(v)); edited(); inspector.setModel(m);
       }
@@ -1531,7 +1575,7 @@ async function main(): Promise<void> {
     const [name, ...rest] = args;
     const source = m.circuit.elements.find((e) => m.designator(e)?.toLowerCase() === name?.toLowerCase());
     if (!source) return { lines: [`${name ?? ""}: no such part`] };
-    const nums = rest.slice(0, 3).map((x) => parseSI(x, source instanceof CurrentElm ? "A" : "V"));
+    const nums = rest.slice(0, 3).map((x) => readValue(x, source instanceof CurrentElm ? "A" : "V"));
     if (nums.length < 3 || nums.some((x) => !Number.isFinite(x))) return { lines: ["Give the start, stop and step, e.g. dcsweep V1 0 10 0.1 V(R1)"] };
     const quantities = rest.slice(3);
     if (!quantities.length) return { lines: ["Name what to plot, e.g. V(R1) Ic(Q1)"] };
@@ -1552,7 +1596,7 @@ async function main(): Promise<void> {
     const [name, ...rest] = args;
     const source = m.circuit.elements.find((e) => m.designator(e)?.toLowerCase() === name?.toLowerCase());
     if (!source) return { lines: [`${name ?? ""}: no such part`] };
-    const [fStart, fStop] = rest.slice(0, 2).map((x) => parseSI(x, "Hz"));
+    const [fStart, fStop] = rest.slice(0, 2).map((x) => readValue(x, "Hz"));
     if (!(fStart > 0) || !(fStop > fStart)) return { lines: ["Give the start and stop frequencies, e.g. ac V1 10 1Meg V(R2)"] };
     // points per decade: a plain number before the quantities (20 when none)
     const perDecade = /^\d+$/.test(rest[2] ?? "") ? Number(rest[2]) : 20;
@@ -1582,14 +1626,17 @@ async function main(): Promise<void> {
     if (!part) return { lines: [`${args[0]}: no such part`] };
     const words = args.slice(1, forAt - 1), spec = args[forAt - 1];
     let values: number[];
+    // the values are read in the property's own unit
+    let unit: string;
+    try { unit = namedProperty(part, words).unit ?? ""; } catch (error) { return { lines: [error instanceof Error ? error.message : String(error)] }; }
     const range = spec.split(":");
     if (range.length === 3) {
-      const [a, b, s] = range.map((x) => parseSI(x));
+      const [a, b, s] = range.map((x) => readValue(x, unit));
       const n = Math.round((b - a) / s);
       values = n >= 0 && n < 100 ? Array.from({ length: n + 1 }, (_, i) => a + i * s) : [];
-    } else values = spec.split(",").map((x) => parseSI(x));
+    } else values = spec.split(",").map((x) => readValue(x, unit));
     if (!values.length || values.some((v) => !Number.isFinite(v))) return { lines: [`${spec}: not a list (a,b,c) or range (start:stop:step) of values`] };
-    const seconds = parseSI(args[forAt + 1], "s");
+    const seconds = readValue(args[forAt + 1], "s");
     if (!(seconds > 0)) return { lines: [`${args[forAt + 1]}: not a time`] };
     // the property and every value checked on the part itself (nothing is changed on it)
     try { for (const v of values) prepareProperty(part, [...words, String(v)]); } catch (error) { return { lines: [error instanceof Error ? error.message : String(error)] }; }
@@ -1831,6 +1878,20 @@ async function main(): Promise<void> {
     details: () => hoverDetails,
   });
 
+  /** What a scope's tile asks of the app, in the Scopes pane and on the sheet. */
+  const scopeHost: ScopeHost = {
+    model: () => doc.model,
+    listeningTrace: (scope) => scopeAudio.listeningScope === scope ? scopeAudio.listeningTrace : null,
+    toggle: (scope, tile) => toggleTile(scope, tile),
+    panel: scopePanel,
+    traceMenu: (scope, trace, x, y, top) => {
+      canvas.cancelGesture(); // a press on a sheet scope's legend began as the sheet's
+      traceMenu(scope, trace, x, y, top);
+    },
+    beginTriggerEdit: () => doc.beginChange(),
+    endTriggerEdit: (changed) => { doc.endChange(changed); if (changed) edited(); },
+  };
+
   app = createApp<CircuitDocument, NodeForgeSettings>(forgeApp, {
     menuBar: menuBar.defined, settings: NODEFORGE_SETTINGS, logo: logo.trimEnd(), version: VERSION,
     commands: { catalog: { ...helpCatalog, commands: CONSOLE_COMMANDS }, actions: STANDARD, items: ITEMS, shared: SHARED, workspace: WORKSPACE },
@@ -1853,6 +1914,17 @@ async function main(): Promise<void> {
         },
         contextMenu: (x, y, elm) => partMenu(x, y, elm),
       });
+      sheetScopes = createSheetScopes($("canvas-wrap"), {
+        tile: (scope) => scopeTile(scope, scopeHost),
+        press: (e) => canvas.takePress(e),
+        wheel: (e) => canvas.takeWheel(e),
+        menu: (elm, scope) => {
+          doc.model.selected = elm;
+          refreshStatus(true);
+          refreshMenus();
+          return scopeMenuEntries(scope, elm);
+        },
+      });
       // labels are measured and kept with their text: lay them out again in a newly chosen number format
       onFormatChange($("schematic"), () => { for (const d of openDocs()) d.model.labelLayout = null; });
     },
@@ -1862,15 +1934,7 @@ async function main(): Promise<void> {
     consolePanes: [{
       name: "scopes", mode: "scope" as const,
       scope: {
-        tiles: () => scopeTiles({
-          model: () => doc.model,
-          listeningTrace: (scope) => scopeAudio.listeningScope === scope ? scopeAudio.listeningTrace : null,
-          toggle: (scope, tile) => toggleTile(scope, tile),
-          panel: scopePanel,
-          traceMenu,
-          beginTriggerEdit: () => doc.beginChange(),
-          endTriggerEdit: (changed) => { doc.endChange(changed); if (changed) edited(); },
-        }),
+        tiles: () => scopeTiles(scopeHost),
         empty: SCOPES_EMPTY,
         move: (places) => {
           let changed = false;
@@ -1975,16 +2039,20 @@ async function main(): Promise<void> {
   selectTab(requestedPanel === "scopes" ? "scopes" : "terminal");
   updateToolStrip();
 
+  const drawSheet = () => {
+    canvas.draw();
+    sheetScopes.draw(doc.model, canvas.viewport, canvas.tool.kind === "select");
+  };
   const frame = (t: number) => {
     doc.model.advance(t / 1000);
     const audible = scopeAudio.listeningScope;
-    if (audible && (doc.model.scopes.includes(audible) || [...doc.model.sheetScopes.values()].includes(audible))
+    if (audible && doc.model.allScopes.includes(audible)
       && !audible.visibleTraces.includes(scopeAudio.listeningTrace!)) {
       const trace = audioTrace(audible);
       if (trace) listenTo(audible, trace, scopeAudio.mode);
     }
     scopeAudio.frame(doc.model);
-    canvas.draw();
+    drawSheet();
     if (!$("bottom").hidden && !$("scopes-pane").hidden) scopesPane.redraw();
     refreshStatus();
     requestAnimationFrame(frame);
@@ -1992,7 +2060,7 @@ async function main(): Promise<void> {
   requestAnimationFrame(frame);
   // redraw immediately on resize, so the canvas never shows a frame laid out for the old size
   new ResizeObserver(() => {
-    canvas.draw();
+    drawSheet();
     scopesPane.redraw();
   }).observe($("workspace"));
 

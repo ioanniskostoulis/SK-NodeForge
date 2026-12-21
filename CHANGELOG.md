@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.2.2
+
+- On forge-shell 2.8.6.
+- A second click on a menu's or panel's button closes it, and it also closes when the focus moves elsewhere. A narrow scope's legend no longer lies under the header switches.
+- **File › Export as › Image** is gone: **File › Export…** writes the image.
+- **Exported images** have the look SK Forge figures share: thin wires, heavier part outlines, names such as *R*₁ in italics with a subscript, and text that keeps its size on paper. **File › Export…** writes an image with the options last used, and **Export with options…** opens the preview, with new options for margin, background, border, designators and values.
+- **Settings › Export** now holds only what to do when a file exists and the image fonts.
+- **Model library** is a table that sorts by any column; **Check** and **Remove** act on the chosen model, and importing and the makers' models open in their own windows.
+- DC sweeps and Bode plots pan, zoom and fit as time plots do, each undone by itself. The runs of a parameter sweep run from faint to strong, so the last is the clearest. A point that has no operating point leaves a gap and a note in the legend. A Bode plot has one readout, with the frequency, the gain in dB and the phase, and a range can be typed while the simulation runs or is paused.
+- A scope can be placed on the schematic: **Undock onto schematic** puts it there, where it pans, zooms and fits without moving the sheet, its chips open their panels, and it is saved, undone and exported with the circuit.
+- Numbers are typed with their units: `4.7k`, `4k7` and `4.7 kΩ` all give 4.7 kΩ, `10u` in a capacitance gives 10 µF, and a unit of another kind, such as `5V` in a resistance, is refused with the reason in Messages. The Terminal and saved circuits keep the decimal point.
+- NodeForge keeps its settings, recent files and drafts in the SK Forge folder, with the other Forge apps; an older folder is moved once. **Settings › General › App data** shows the folder, clears the cache and deletes the app's data, after asking.
+- Lists of choices follow one order: values by size, a fixed set with the most used first, names from A to Z.
+- A `.nfg` file shows its icon in Finder instead of a preview of its text. A Mac that has the old version installed may need the new one opened once.
+
 ## 2.2.1
 
 ## 2.2.0

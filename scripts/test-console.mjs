@@ -47,9 +47,13 @@ for (const [name, invalid] of [["show", "current garbage"], ["run", "extra"], ["
 }
 {
   const format = await build({ entryPoints: ["source/app/format.ts"], bundle: true, write: false, format: "esm", platform: "node" });
-  const { parseTime } = await import("data:text/javascript;base64," + Buffer.from(format.outputFiles[0].text).toString("base64"));
-  for (const invalid of ["5V", "1junk", "NaN", "s", "10 Hz"]) assert.ok(Number.isNaN(parseTime(invalid)), `parseTime rejects ${invalid}`);
-  for (const [text, seconds] of [["50ns", 50e-9], ["1 ms", 1e-3], ["2e-6", 2e-6], ["3µs", 3e-6], ["3μs", 3e-6], ["1", 1]]) assert.ok(Math.abs(parseTime(text) - seconds) <= seconds * 1e-12, `parseTime ${text}`);
+  const { readValue } = await import("data:text/javascript;base64," + Buffer.from(format.outputFiles[0].text).toString("base64"));
+  for (const invalid of ["5V", "1junk", "NaN", "s", "10 Hz", "1,234"]) assert.ok(Number.isNaN(readValue(invalid, "s")), `a time refuses ${invalid}`);
+  // each kind of unit, its shorthand, and another kind refused
+  for (const [text, unit, value] of [["50ns", "s", 50e-9], ["1 ms", "s", 1e-3], ["2e-6", "s", 2e-6], ["3µs", "s", 3e-6], ["3μs", "s", 3e-6], ["1", "s", 1], ["4.7k", "Ω", 4700], ["4k7", "Ω", 4700], ["4.7 kΩ", "Ω", 4700], ["2meg", "Ω", 2e6], ["10u", "F", 1e-5], ["2mH", "H", 2e-3], ["5 V", "V", 5], ["20mA", "A", 0.02], ["1meg", "Hz", 1e6], ["−5", "V", -5]]) {
+    assert.ok(Math.abs(readValue(text, unit) - value) <= Math.abs(value) * 1e-12, `${text} in ${unit}`);
+  }
+  for (const [text, unit] of [["5V", "Ω"], ["4,7k", "Ω"], ["1 Ω", "F"]]) assert.ok(Number.isNaN(readValue(text, unit)), `${text} refused in ${unit}`);
   for (const invalid of ["Infinity", "1.5"]) assert.ok(!Number.isInteger(Number(invalid)), `step refuses ${invalid}`);
 }
 for (const valid of ["", "apply", "auto", "auto on", "auto off"]) assert.ok(commands.find((c) => c.name === "analyze").args.test(valid));
