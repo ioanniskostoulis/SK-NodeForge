@@ -4,13 +4,14 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 
 import { exportFiles, type ExportHost } from "forge-shell/app/export-files";
-import { effectiveBackground, type FigureOptions } from "forge-shell/app/export-settings";
+import { exportFigures } from "forge-shell/app/export-figures";
+import type { FigureOptions, FigureOptionsSource } from "forge-shell/app/export-settings";
 import { desktop } from "./bridge";
 import { withoutCircuitExtension } from "./circuit-documents";
 import type { CircuitDocument } from "./document";
-import { EXPORT_FORMATS, imageMime, type ImageFormat } from "./export-formats";
-import { schematicImage } from "./schematic-image";
-import { onSettingsChange, settings, updateSettings } from "./settings";
+import { EXPORT_FORMATS, IMAGE_FORMATS, type ImageFormat } from "./export-formats";
+import { schematicFigure } from "./schematic-image";
+import { settings, updateSettings } from "./settings";
 import { circuitFigureOptions, exportSections, type FigureStore } from "./settings-definition";
 import type { ConsoleResult } from "./terminal";
 
@@ -20,14 +21,6 @@ import type { ConsoleResult } from "./terminal";
 
 /** The written files' names, without their folders, as the Terminal reports them. */
 const writtenNames = (paths: readonly string[]) => paths.map((path) => path.split(/[\\/]/).pop()).join(", ");
-
-/** Bytes as an address an image element can show. */
-const dataUrl = (bytes: Uint8Array, mime: string) => new Promise<string>((resolve, reject) => {
-  const reader = new FileReader();
-  reader.onload = () => resolve(reader.result as string);
-  reader.onerror = () => reject(new Error("The preview could not be drawn."));
-  reader.readAsDataURL(new Blob([bytes as BlobPart], { type: mime }));
-});
 
 // =====================================================================================================================
 // IMAGE AND TEXT EXPORT                                                                  @anchor circuit-export.export
@@ -75,31 +68,22 @@ export function createCircuitExport(host: CircuitExportHost): CircuitExport {
     const target = host.active();
     const only = selection ? new Set(target.model.selection) : null;
     const store = figureStore(target);
-    const options = circuitFigureOptions(store);
-    const figure = () => (format ? { ...options.value(), format } : options.value());
-    const circuitName = () => withoutCircuitExtension(target.name);
-    const render = () => schematicImage(target.model, {
-      figure: figure(), fonts: { font: settings.imageFont, mathFont: settings.imageMathFont },
-      designators: settings.figureDesignators, values: settings.figureValues, only,
-    });
-    const name = circuitName() + (selection ? " selection" : "");
-    const result = await exportFiles({
-      ...exportHost(),
-      ...(window ? { window: {
-        title: selection ? "Export selection" : "Export circuit",
-        sections: () => exportSections(store),
-        subscribe: onSettingsChange,
-        preview: async () => {
-          const { format, dpi, background } = figure();
-          const { bytes, width, height } = await render();
-          const transparent = effectiveBackground(background, format) === "transparent";
-          return { content: { kind: "image" as const, src: await dataUrl(bytes, imageMime(format)) }, width, height, ...(format === "svg" ? {} : { dpi }), transparent };
-        },
-      } } : {}),
-    }, () => [{ name, format: EXPORT_FORMATS.find((f) => f.id === figure().format)!, bytes: async () => (await render()).bytes }]);
-    if (!result) return { lines: ["Export cancelled."] };
-    const at = figure().format === "svg" ? "" : ` at ${figure().dpi} dpi`;
-    return { lines: [`Exported ${writtenNames(result.written)}${at}.`] };
+    const circuit = circuitFigureOptions(store);
+    // the Terminal's format is this export's only; the circuit keeps its own
+    const options: FigureOptionsSource = { ...circuit, key: "figure", value: () => (format ? { ...circuit.value(), format } : circuit.value()) };
+    const { bridge, overwrite, protectedPaths } = exportHost();
+    const sentence = await exportFigures({ bridge, overwrite, protectedPaths }, {
+      title: selection ? "Export selection" : "Export circuit",
+      formats: EXPORT_FORMATS.filter((f) => (IMAGE_FORMATS as readonly string[]).includes(f.id)),
+      options, count: 1, alt: selection ? "The selection" : "The schematic",
+      name: () => withoutCircuitExtension(target.name) + (selection ? " selection" : ""),
+      draw: (_index, figure) => schematicFigure(target.model, {
+        figure, fonts: { font: settings.imageFont, mathFont: settings.imageMathFont },
+        designators: settings.figureDesignators, values: settings.figureValues, only,
+      }),
+      sections: () => exportSections(store).slice(-1),
+    }, { window });
+    return { lines: [sentence] };
   }
 
   async function exportText(name: string, format: string, text: string, cancelled = "Export cancelled."): Promise<ConsoleResult> {

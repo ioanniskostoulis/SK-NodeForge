@@ -6,6 +6,7 @@
 import type { CircuitElm } from "../engine";
 import { effectiveBackground, type FigureOptions, figureTitle } from "forge-shell/app/export-settings";
 import { figureCanvas, type FigureFonts, figureFontsReady, type FigureLayout, figureMeasure, figureSizeMm, figureSvg, layoutFigure, titleInk } from "forge-shell/app/figure-style";
+import type { DrawnFigure } from "forge-shell/app/export-figures";
 import { canvasBytes } from "forge-shell/app/raster-export";
 import { svgContext } from "forge-shell/app/svg-context";
 import type { TextInk } from "forge-shell/app/text-math";
@@ -52,16 +53,17 @@ export function fitDrawing(extentAt: (scale: number) => Extent | null, title: Te
   }
 }
 
-/** Draw the schematic image and encode it. Throws a sentence when there is nothing to draw or it is too large. */
-export async function schematicImage(model: SimulationModel, options: SchematicImageOptions): Promise<SchematicImage> {
+/**
+ * The schematic drawn as the shell's figure export takes it (`DrawnFigure`): the canvas at the figure's resolution, drawn
+ * only when it is asked for, its size on paper and its SVG text. Throws a sentence when there is nothing to draw.
+ */
+export async function schematicFigure(model: SimulationModel, options: SchematicImageOptions): Promise<DrawnFigure> {
   const { figure, fonts, only } = options;
   await figureFontsReady(fonts);
   const renderer = new SchematicRenderer(model);
   const plotAt = (scale: number): PlotMode => ({ only, fonts, scale, textSize: figure.textSize, designators: options.designators, values: options.values });
-  const look = {
-    ...fonts, title: figureTitle(figure).trim(), titlePt: figure.titleSize,
-    background: effectiveBackground(figure.background, figure.format), border: figure.border,
-  };
+  const background = effectiveBackground(figure.background, figure.format);
+  const look = { ...fonts, title: figureTitle(figure).trim(), titlePt: figure.titleSize, background, border: figure.border };
   const measureCanvas = document.createElement("canvas").getContext("2d")!;
   const fitted = fitDrawing((scale) => renderer.plotExtent(measureCanvas, plotTheme, plotAt(scale)), titleInk(look), figure.margin);
   if (!fitted) throw new Error(only ? "Select the parts to export first." : "The circuit is empty: there is nothing to export.");
@@ -69,11 +71,24 @@ export async function schematicImage(model: SimulationModel, options: SchematicI
   const { layout, extent, scale } = fitted;
   const drawSchematic = (ctx: CanvasRenderingContext2D) => renderer.draw(ctx, extent.w, extent.h,
     new Viewport(1, -extent.x, -extent.y), plotTheme, null, { marquee: null, handles: false, pointer: null }, plotAt(scale));
-  if (figure.format === "svg") {
-    const svg = svgContext();
-    drawSchematic(svg.ctx);
-    return { bytes: new TextEncoder().encode(figureSvg(layout, look, figureMeasure(fonts), svg.svg())), ...figureSizeMm(layout) };
-  }
-  const canvas = figureCanvas(layout, figure.dpi, look, (ctx) => drawSchematic(ctx as CanvasRenderingContext2D));
-  return { bytes: await canvasBytes(canvas, figure.format as Exclude<ImageFormat, "svg">, { quality: figure.quality, dpi: figure.dpi }), ...figureSizeMm(layout) };
+  let canvas: HTMLCanvasElement | OffscreenCanvas | null = null;
+  return {
+    get canvas() { return (canvas ??= figureCanvas(layout, figure.dpi, look, (ctx) => drawSchematic(ctx as CanvasRenderingContext2D))); },
+    size: figureSizeMm(layout),
+    transparent: background === "transparent",
+    svg() {
+      const svg = svgContext();
+      drawSchematic(svg.ctx);
+      return figureSvg(layout, look, figureMeasure(fonts), svg.svg());
+    },
+  };
+}
+
+/** Draw the schematic image and encode it. Throws a sentence when there is nothing to draw or it is too large. */
+export async function schematicImage(model: SimulationModel, options: SchematicImageOptions): Promise<SchematicImage> {
+  const drawn = await schematicFigure(model, options);
+  const { figure } = options;
+  const { width, height } = drawn.size!;
+  if (figure.format === "svg") return { bytes: new TextEncoder().encode(drawn.svg!()), width, height };
+  return { bytes: await canvasBytes(drawn.canvas, figure.format as Exclude<ImageFormat, "svg">, { quality: figure.quality, dpi: figure.dpi }), width, height };
 }
