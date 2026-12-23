@@ -4,6 +4,7 @@ import { createNew, CrossSwitchElm, DFlipFlopElm, TimerElm, CustomTransformerElm
 import { addPart, alignAxis, EndpointOperation, rotateSelection, partEndAtMinimumSpan } from "../source/app/document";
 import type { SimulationModel } from "../source/app/model";
 import { pt } from "../source/engine/circuitjs/core/geometry";
+import { distanceToElement } from "../source/app/part-distance";
 
 test("ground keeps one grid step, including when its handle reaches the other end", () => {
   const ground = createNew(GroundElm, 0, 0);
@@ -297,4 +298,13 @@ test("a routed wire whose end is dragged past its corner doesn't leave the old c
   u.setPoints();
   u.y2 = -16; u.setPoints();
   assert.deepEqual(route(u), [[0, 0], [0, 32], [64, 32], [64, -16]]);
+});
+
+test("a routed wire is hit along its route, not the straight line between its ends (DEF-214)", () => {
+  const wire = new RoutedWireElm(0, 64, 64, 0, 0);
+  wire.setPoints(); // an L: (0, 64) to (64, 64), then up to (64, 0)
+  assert.equal(distanceToElement(32, 64, wire), 0, "on the horizontal leg");
+  assert.equal(distanceToElement(64, 32, wire), 0, "on the vertical leg");
+  assert.equal(distanceToElement(66, 32, wire), 2);
+  assert.ok(distanceToElement(32, 32, wire) >= 32, "the diagonal between the ends is empty");
 });

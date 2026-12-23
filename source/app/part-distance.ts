@@ -5,7 +5,7 @@
 import {
   BusLogicInputElm, CapacitorElm, ChipElm, type CircuitElm, ComparatorElm, CurrentElm, CustomCompositeElm, CustomTransformerElm, DCMotorElm,
   DelayBufferElm, GateElm, GraphicElm, InstructionDisplayElm, InverterElm, InvertingSchmittElm, LabeledNodeElm, NortonAmpElm, OpAmpElm,
-  OpAmpRealElm, OptocouplerElm, OTAElm, RailElm, SchmittElm, TappedTransformerElm, ThreePhaseMotorElm, TriodeElm, TriStateElm, VoltageElm,
+  OpAmpRealElm, OptocouplerElm, OTAElm, RailElm, RoutedWireElm, SchmittElm, TappedTransformerElm, ThreePhaseMotorElm, TriodeElm, TriStateElm, VoltageElm,
   WattmeterElm, WireElm,
 } from "../engine";
 import { perp, unit } from "./geom";
@@ -94,6 +94,13 @@ export function bodyBox(ce: CircuitElm): { x: number; y: number; w: number; h: n
 /** How far a point is from a part as drawn: its line, pins and body (a transformer by its windings and core). */
 export function distanceToElement(px: number, py: number, ce: CircuitElm): number {
   if (isTransformer(ce)) return distanceToTransformer(px, py, ce);
+  // a routed wire by the route it draws, not the straight line between its ends
+  if (ce instanceof RoutedWireElm && ce.routePoints && ce.routePoints.length >= 2) {
+    const route = ce.routePoints;
+    let d = Infinity;
+    for (let i = 1; i < route.length; i++) d = Math.min(d, distanceToSegment(px, py, route[i - 1], route[i]));
+    return d;
+  }
   let distance = distanceToSegment(px, py, ce.point1, ce.point2);
   if (ce.getPostCount() > 2) {
     for (let i = 0; i < ce.getPostCount(); i++)
