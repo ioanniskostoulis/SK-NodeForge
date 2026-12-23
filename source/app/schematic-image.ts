@@ -2,11 +2,12 @@
 // The schematic as an image: the whole circuit or the selected parts drawn as a technical drawing in the shell's figure
 // look (forge-shell's figure-style), which lays out and draws the paper, border, frame and title. The drawing is enlarged
 // to fill the frame while its lines and labels keep their size on paper, and is written as PNG or JPEG with its resolution
-// recorded in the file (forge-shell's raster-export).
+// recorded in the file (forge-shell's raster-export), or as SVG by drawing it once more into the shell's svgContext.
 import type { CircuitElm } from "../engine";
 import { effectiveBackground, type FigureOptions, figureTitle } from "forge-shell/app/export-settings";
-import { figureCanvas, type FigureFonts, figureFontsReady, type FigureLayout, figureSizeMm, layoutFigure, titleInk } from "forge-shell/app/figure-style";
+import { figureCanvas, type FigureFonts, figureFontsReady, type FigureLayout, figureMeasure, figureSizeMm, figureSvg, layoutFigure, titleInk } from "forge-shell/app/figure-style";
 import { canvasBytes } from "forge-shell/app/raster-export";
+import { svgContext } from "forge-shell/app/svg-context";
 import type { TextInk } from "forge-shell/app/text-math";
 import { Viewport } from "forge-shell/app/viewport";
 import type { ImageFormat } from "./export-formats";
@@ -66,7 +67,13 @@ export async function schematicImage(model: SimulationModel, options: SchematicI
   if (!fitted) throw new Error(only ? "Select the parts to export first." : "The circuit is empty: there is nothing to export.");
 
   const { layout, extent, scale } = fitted;
-  const canvas = figureCanvas(layout, figure.dpi, look, (ctx) => renderer.draw(ctx as CanvasRenderingContext2D, extent.w, extent.h,
-    new Viewport(1, -extent.x, -extent.y), plotTheme, null, { marquee: null, handles: false, pointer: null }, plotAt(scale)));
-  return { bytes: await canvasBytes(canvas, figure.format as ImageFormat, { quality: figure.quality, dpi: figure.dpi }), ...figureSizeMm(layout) };
+  const drawSchematic = (ctx: CanvasRenderingContext2D) => renderer.draw(ctx, extent.w, extent.h,
+    new Viewport(1, -extent.x, -extent.y), plotTheme, null, { marquee: null, handles: false, pointer: null }, plotAt(scale));
+  if (figure.format === "svg") {
+    const svg = svgContext();
+    drawSchematic(svg.ctx);
+    return { bytes: new TextEncoder().encode(figureSvg(layout, look, figureMeasure(fonts), svg.svg())), ...figureSizeMm(layout) };
+  }
+  const canvas = figureCanvas(layout, figure.dpi, look, (ctx) => drawSchematic(ctx as CanvasRenderingContext2D));
+  return { bytes: await canvasBytes(canvas, figure.format as Exclude<ImageFormat, "svg">, { quality: figure.quality, dpi: figure.dpi }), ...figureSizeMm(layout) };
 }

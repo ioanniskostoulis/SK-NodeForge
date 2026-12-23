@@ -9,6 +9,7 @@ import { FIGURE_PT, FIGURE_STYLE } from "forge-shell/app/figure-style";
 import type { CircuitElm } from "../source/engine";
 import { SimulationModel } from "../source/app/model";
 import { figureDesignator } from "../source/app/renderer";
+import { EXPORT_FORMATS, IMAGE_FORMATS } from "../source/app/export-formats";
 import { fitDrawing, schematicImage } from "../source/app/schematic-image";
 import { circuitFigureOptions, exportSections } from "../source/app/settings-definition";
 import { DEFAULTS, restoreSettings, settings, updateSettings } from "../source/app/settings";
@@ -81,6 +82,22 @@ test("Format, Resolution and JPEG quality are the file's", async () => {
   assert.equal(jpeg.drawn.quality, 0.75);
   assert.ok(Math.abs(jpeg.drawn.width - 2 * png.drawn.width) <= 2);
   assert.equal(jpeg.image.width, png.image.width);
+});
+
+test("SVG is the same figure drawn into the shell's svgContext, with no pixels", async () => {
+  const png = await drawImage({ title: "Filter" });
+  const svg = await drawImage({ title: "Filter", format: "svg" });
+  assert.equal(svg.drawn.type, "", "no canvas is encoded");
+  const file = new TextDecoder().decode(svg.image.bytes);
+  assert.match(file, /^<svg[\s\S]*<\/svg>\s*$/);
+  assert.match(file, /width="[\d.]+mm"/);
+  assert.match(file.normalize("NFKC"), /Filter/);
+  assert.match(file.normalize("NFKC"), /Ω/);
+  assert.match(file, /<path/);
+  assert.equal(svg.image.width, png.image.width);
+  assert.equal(svg.image.height, png.image.height);
+  assert.ok(IMAGE_FORMATS.includes("svg"));
+  assert.ok(EXPORT_FORMATS.some((f) => f.id === "svg" && f.extensions.includes("svg")));
 });
 
 test("Show title, Title and Title size", async () => {
@@ -179,6 +196,7 @@ test("a circuit's figure has no title until one is asked for, and Show title set
   assert.deepEqual(kept, { showTitle: true });
   options.set({ showTitle: false });
   assert.deepEqual(kept, {});
+  // an empty Title shows None, the shell's own placeholder (DEF-188); the circuit sets none of its own
   const title = exportSections(store).flatMap((section) => section.rows).find((row) => "key" in row && row.key === "figure-title") as { placeholder?: string };
   assert.equal(title.placeholder, "None");
 });

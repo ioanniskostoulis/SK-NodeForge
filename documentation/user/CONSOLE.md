@@ -244,6 +244,8 @@ models check <name>
   and retains the normal unsaved-change prompt. Switching tabs stops scope audio.
 - `save` always writes `.nfg`. Export formats: `nfg` (NodeForge circuit file), `xml` (CircuitJS XML),
   `txt` (CircuitJS text; refused when the circuit's settings don't fit it), `spice`. `spice` prints the netlist.
+  `png`, `jpeg` and `svg` (each with `selection` for the selected parts) write the schematic as an image with the
+  circuit's export options.
 - `autosave` shows or sets when circuits are saved by themselves: `off`, `1m` or `5m` after the last
   edit, or `focus` when the window loses focus. Desktop only; a circuit is autosaved once it has an
   `.nfg` file. It is the same preference as File › Autosave.

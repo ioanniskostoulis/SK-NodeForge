@@ -42,7 +42,7 @@ const settingsPages = shellSettingsPages(NODEFORGE_SETTINGS, {
   editor: null,
   health: null,
   figures: { font: { value: () => "Libertinus Serif", set: () => {}, default: "Libertinus Serif" }, mathFont: { value: () => "Libertinus Math", set: () => {}, default: "Libertinus Math" } },
-  export: { value: () => "ask", set: () => {}, default: "ask", figure: { value: () => ({ format: "png", dpi: 300, quality: 92 }), set: () => {}, formats: ["png", "jpeg"] } },
+  export: { value: () => "ask", set: () => {}, default: "ask", figure: { value: () => ({ format: "png", dpi: 300, quality: 92 }), set: () => {}, formats: ["png", "jpeg", "svg"] } },
   updates: { info: { productName: "NodeForge", legalName: "SK NodeForge", purpose: "circuit simulator", logo: "", version: "0.0.0", summary: "a circuit simulator", author: "Ioannis Kostoulis", family: "SK Forge", authorUrl: "", repository: "ioanniskostoulis/SK-NodeForge" },
     platform: null, install: null, prepare: null, onProgress: null, request: null, storageKey: "nodeforge.updates" },
 });

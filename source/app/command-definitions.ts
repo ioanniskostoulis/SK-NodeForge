@@ -42,6 +42,7 @@ const EXPORT = command({
     option("spice", "", "SPICE netlist", { details: ["Unsupported SPICE components are reported."] }),
     option("png", "[selection]", "The schematic as a PNG image"),
     option("jpeg", "[selection]", "The schematic as a JPEG image"),
+    option("svg", "[selection]", "The schematic as an SVG drawing"),
     option("image", "[selection]", "The schematic in the format last chosen"),
   ],
 });

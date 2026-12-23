@@ -56,7 +56,7 @@ import type { StatusBarState } from "forge-shell/app/status-bar";
 import { installWorkspaceKeys } from "forge-shell/app/workspace-keys";
 import { exportFiles, type ExportHost } from "forge-shell/app/export-files";
 import { effectiveBackground, type FigureOptions } from "forge-shell/app/export-settings";
-import { EXPORT_FORMATS, IMAGE_FORMATS, type ImageFormat } from "./export-formats";
+import { EXPORT_FORMATS, IMAGE_FORMATS, imageMime, type ImageFormat } from "./export-formats";
 import { createHealthTracker, healthCommand } from "forge-shell/app/health";
 import { setReply } from "forge-shell/app/replies";
 import { circuitFigureOptions, exportSections, type FigureStore, NODEFORGE_SETTINGS } from "./settings-definition";
@@ -1041,12 +1041,13 @@ async function main(): Promise<void> {
           const { format, dpi, background } = figure();
           const { bytes, width, height } = await render();
           const transparent = effectiveBackground(background, format) === "transparent";
-          return { content: { kind: "image" as const, src: await dataUrl(bytes, `image/${format}`) }, width, height, dpi, transparent };
+          return { content: { kind: "image" as const, src: await dataUrl(bytes, imageMime(format)) }, width, height, ...(format === "svg" ? {} : { dpi }), transparent };
         },
       } } : {}),
     }, () => [{ name, format: EXPORT_FORMATS.find((f) => f.id === figure().format)!, bytes: async () => (await render()).bytes }]);
     if (!result) return { lines: ["Export cancelled."] };
-    return { lines: [`Exported ${result.written.map((path) => path.split(/[\\/]/).pop()).join(", ")} at ${figure().dpi} dpi.`] };
+    const at = figure().format === "svg" ? "" : ` at ${figure().dpi} dpi`;
+    return { lines: [`Exported ${result.written.map((path) => path.split(/[\\/]/).pop()).join(", ")}${at}.`] };
   }
 
   /** Untitled circuits' export options, kept while they are open; a saved circuit's are kept by its path in the settings. */
@@ -1285,7 +1286,7 @@ async function main(): Promise<void> {
       else app.edited(doc);
       return { lines: [saved ? "Saved." : "Save cancelled or failed."] };
     }
-    if (command === "export" && /^(png|jpeg|image)\b/.test(arg)) {
+    if (command === "export" && /^(png|jpeg|svg|image)\b/.test(arg)) {
       return exportImage(args[0] === "image" ? null : args[0] as ImageFormat, args[1] === "selection", false);
     }
     if (command === "export" || command === "spice") {

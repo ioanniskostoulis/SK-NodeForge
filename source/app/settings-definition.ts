@@ -38,12 +38,8 @@ export function circuitFigureOptions(store: FigureStore): Pick<FigureOptionsSour
 export function exportSections(store?: FigureStore): SettingsSection[] {
   let kept: Partial<FigureOptions> = {};
   const figure = circuitFigureOptions(store ?? { stored: () => kept, store: (changed) => { kept = changed; } });
-  // an empty Title draws nothing, so it says None (OPT-placeholder); the shell leaves it blank without a figure's own title
-  const shared = figureOptionSections({ ...figure, key: "figure" }).map((section) => ({
-    ...section, rows: section.rows.map((row) => ("key" in row && row.key === "figure-title" ? { ...row, placeholder: "None" } : row)),
-  }));
   return [
-    ...shared,
+    ...figureOptionSections({ ...figure, key: "figure" }),
     { title: "Circuit", rows: [
       { kind: "check", key: "figure-designators", label: "Show designators", tip: "Draw each part's designator, such as R1, with its number as a subscript.",
         value: () => settings.figureDesignators, set: (next) => updateSettings({ figureDesignators: next }), default: DEFAULTS.figureDesignators },
