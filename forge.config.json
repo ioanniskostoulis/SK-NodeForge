@@ -77,7 +77,7 @@
     },
     "splash": {
       "tiles": [
-        { "image": "assets/splash/schematic.png", "frame": "none", "alt": "An astable multivibrator exported from NodeForge: two transistors whose collectors drive each other's bases through crossing capacitors" },
+        { "image": "assets/splash/schematic.svg", "frame": "none", "alt": "An astable multivibrator exported from NodeForge: two transistors whose collectors drive each other's bases through crossing capacitors" },
         { "image": "assets/splash/scope.png", "frame": "none", "alt": "NodeForge's scope on Q1 of the multivibrator: the collector's square wave and the base's charging ramp" }
       ]
     }
