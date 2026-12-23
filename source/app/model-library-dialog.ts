@@ -149,6 +149,7 @@ function showList() {
   const kind = createSelectControl({
     label: "Kind", value: kindFilter,
     choices: ([["", "All kinds"], ...Object.entries(KIND_LABELS)] as [string, string][]).map(([value, label]) => ({ value, label })),
+    shape: { kind: "fixed", lead: [""] },
     onChange: (value) => {
       kindFilter = value as ModelKind | "";
       refresh();
@@ -287,6 +288,7 @@ function review(files: Found[]): void {
     const kind = createDropDown({
       label: `Kind of ${item.m.name}`, value: item.m.kind, disabled: false,
       choices: Object.entries(KIND_LABELS).map(([value, label]) => ({ type: "choice" as const, value, label, colours: [] })),
+      shape: { kind: "fixed" },
       onChange: (value) => (item.m.kind = value as ModelKind),
     });
     const specs = [item.m.manufacturer, ...Object.entries(item.m.specs).map(([k, v]) => `${k} ${numberText(v)}`)].filter(Boolean).join(", ");
