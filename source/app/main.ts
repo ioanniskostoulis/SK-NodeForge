@@ -1804,7 +1804,7 @@ async function main(): Promise<void> {
     const focus = hovered ?? m.selected;
     const lines = focus ? m.infoLines(focus) : m.selection.size > 1 ? [`${m.selection.size} parts selected`] : null;
     hoverDetails.show(lines?.map(writtenNumbers) ?? null, hovered ? canvas.pointerClient! : undefined);
-    inspector.update(numberText(si(m.sim.t, "s", true, 4)), !hovered && focus !== null);
+    inspector.update(numberText(si(m.sim.t, "s", true, 4)));
   }
 
   /** The status bar's part (createApp's `status` hook): the run state and time, a stop's reason, the status flash and the pointer's readouts. */

@@ -186,7 +186,6 @@ export class Inspector {
   /** What the parts in place last showed, so a tick that changes nothing writes nothing. */
   private shown = { running: false, speed: 0, marker: null as number | null, dot: 0, text: new Map<string, string>() };
   private time = "0 s";
-  private showingText = "Part under pointer";
 
   constructor(private model: SimulationModel, private readonly host: InspectorHost) {
     onSettingsChange(() => {
@@ -352,7 +351,7 @@ export class Inspector {
           commit: (v) => this.edit(() => model.setTolerance(true, Math.max(0, Math.round(v)))),
           tip: "Set the random seed for reproducible component variation.",
         }),
-        buttonsRow("new-seed", [{ label: "New seed", tip: "Generate another set of component values within their tolerances.", onClick: () => this.edit(() => model.setTolerance(true, newSeed())) }]),
+        buttonsRow("new-seed", [{ label: "New seed", tip: "Generate another set of component values within their tolerances.", onClick: () => { this.edit(() => model.setTolerance(true, newSeed())); this.redraw(); } }]),
       );
     }
     return { key: "simulation", title: "Simulation", place: "workspace", rows };
@@ -447,13 +446,12 @@ export class Inspector {
   // PART DETAILS                                                                         @anchor inspector.part-details
   // ===================================================================================================================
 
-  /** What is under the pointer, or selected: the first row says which, then the shell's hover details. */
+  /** What is under the pointer, or else selected: the shell's hover details. */
   private details(): SectionPart {
     const details = this.host.details();
     return {
       key: "pointer", title: "Part details", place: "extras",
       rows: [
-        readRow("Showing", this.showingText, "showing"),
         { id: "details", part: "info", spec: { noun: "part", lines: null, ...(details ? { adopt: { element: details.element, show: (lines) => details.show(lines) } } : {}) } },
       ],
     };
@@ -524,7 +522,7 @@ export class Inspector {
   }
 
   /** Refresh the live values (called a few times per second). */
-  update(time: string, pinned: boolean): void {
+  update(time: string): void {
     // the selection changed, or a part's own slider came or went (a pot's type changed): the Properties again
     this.refreshProperties();
     this.time = time;
@@ -538,7 +536,5 @@ export class Inspector {
       slider.shown = now;
       this.host.part<SliderHandle>(slider.id)?.set(slider.position());
     }
-    this.showingText = pinned ? "Selected part" : "Part under pointer";
-    this.say("showing", this.showingText);
   }
 }
