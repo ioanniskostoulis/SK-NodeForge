@@ -1,5 +1,5 @@
 // Scope navigation as ranges: zooming and panning an axis, and the round grid lines across one.
-import type { ScopeScale } from "./model";
+import type { ScopeScale } from "./scope-runtime";
 import { niceCeil } from "./scope-math";
 
 /** What an axis shows, from lo to hi. */

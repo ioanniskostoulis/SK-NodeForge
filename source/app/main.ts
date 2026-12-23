@@ -4,15 +4,16 @@
 // pane and its commands; the frame owns the menus, tabs, panels, Terminal, Messages, status bar, autosave and recovery.
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 
-import { type CircuitElm, type CircuitFormat, classForName, CurrentElm, CustomCompositeElm, grid as engineGrid, ScopeElm, ScopeFlag, ScopeValue, setEditInput, SwitchElm, VoltageElm } from "../engine";
+import { type CircuitElm, type CircuitFormat, classForName, CurrentElm, CustomCompositeElm, grid as engineGrid, ScopeElm, ScopeFlag, setEditInput, SwitchElm, VoltageElm } from "../engine";
 import { ABOUT_SECTIONS, INCLUDED, LICENSE_TEXTS } from "./about";
 import { currentShape } from "./current-flow";
 import { modelLibrary, saveCustomModel } from "./model-library";
 import { openModelLibrary } from "./model-library-dialog";
 import { Analyzer } from "./analyzer";
-import type { AnalysisInput, Recommendation } from "./recommend";
+import { analysisInput, analysisKey, createBackgroundAnalysis } from "./background-analysis";
+import { createScopeMenus } from "./scope-menus";
+import type { Recommendation } from "./recommend";
 import { desktop } from "./bridge";
-import { askToApply } from "./dialogs";
 import { CanvasView } from "./canvas";
 import { type MenuEntry, showContextMenu } from "forge-shell/app/context-menu";
 import { partMenu as shellPartMenu, workspaceMenu } from "forge-shell/app/properties";
@@ -22,21 +23,19 @@ import {
 import { readValue, si, writtenNumbers } from "./format";
 import { formatTemperature, parseTemperature, temperatureSymbol } from "./temperature";
 import { partGroups } from "./icons";
-import { circuitNotes, Inspector, timesRealTime } from "./inspector";
+import { circuitNotes, Inspector } from "./inspector";
 import { isDisplaySwitch, presentField, shownFields } from "./properties";
 import { type DrawItem, drawLabel, loadText, parseLibrary } from "./library";
 import { availableWithoutDocument, CLAIMED, displayKey, itemEnabled, type MenuState, nodeforgeMenuBar, setMenuState } from "./menus";
-import { MathTrace, type MathOp, MAX_SPEED_RATIO, MIN_SPEED_RATIO, type ScopeRuntime, type ScopeScale, type ScopeTrace, SHEET_SCOPES, type SimulationModel, unitForEditName } from "./model";
-import { MEASURES, measureOn, setMeasure, WHOLE_CYCLES } from "./scope-measure";
-import { quantitiesFor } from "./scope-quantities";
-import { storesEnergy } from "./power";
-import { stepScale } from "./scope-math";
-import { audioRange, manualScales, MEASUREMENT_CURSORS, type ScopePanel, type ScopeSwitch, type ScopeHost, scopeTile, scopeTiles, scopeTraceName, setAutoY, setFFTAuto, setXYAuto } from "./scope-tiles";
+import { MAX_SPEED_RATIO, MIN_SPEED_RATIO, unitForEditName } from "./model";
+import type { ScopeRuntime } from "./scope-runtime";
+import type { ScopeTrace } from "./scope-traces";
+import { MEASURES, measureOn, setMeasure } from "./scope-measure";
+import { audioRange, type ScopeHost, scopeTile, scopeTiles, scopeTraceName, setAutoY } from "./scope-tiles";
 import { createSheetScopes, type SheetScopes } from "./sheet-scopes";
 import type { ScopePane } from "forge-shell/app/scope-pane";
 import { ScopeAudio, type ScopeAudioMode } from "./scope-audio";
 import { bindSettingsStore, DEFAULTS, NODEFORGE_APP_SETTINGS, type NodeForgeSettings, onSettingsChange, settings, type Settings, updateSettings } from "./settings";
-import { schematicImage } from "./schematic-image";
 import { TOOL_ACTIONS, toolStripParts } from "./tool-strip";
 import { circuitDocuments, type CircuitDocumentsHost, stampMeta, withoutCircuitExtension } from "./circuit-documents";
 import { availableWithoutCircuit, bindPartCommand, bindScopeCommand, CONSOLE_COMMANDS, ITEMS, menuCommand, plotToScope, SCOPE_COMMAND, SHARED, STANDARD, WORKSPACE } from "./commands";
@@ -54,20 +53,23 @@ import { createTextInputState } from "forge-shell/app/text-input";
 import { createApp, type ForgeApp } from "forge-shell/app/create-app";
 import type { StatusBarState } from "forge-shell/app/status-bar";
 import { installWorkspaceKeys } from "forge-shell/app/workspace-keys";
-import { exportFiles, type ExportHost } from "forge-shell/app/export-files";
-import { effectiveBackground, type FigureOptions } from "forge-shell/app/export-settings";
-import { EXPORT_FORMATS, IMAGE_FORMATS, imageMime, type ImageFormat } from "./export-formats";
+import { IMAGE_FORMATS, type ImageFormat } from "./export-formats";
+import { createCircuitExport } from "./circuit-export";
+import { createConsoleAnalyses } from "./console-analyses";
 import { createHealthTracker, healthCommand } from "forge-shell/app/health";
 import { setReply } from "forge-shell/app/replies";
-import { circuitFigureOptions, exportSections, type FigureStore, NODEFORGE_SETTINGS } from "./settings-definition";
-import { partNamed, partsForList, prepareProperty, namedProperty, prepareModel, prepareTolerance, settableName, settableProperties, tokenizeConsole } from "./console-edit";
-import { formatPartInfo, formatVerification, numberedTable } from "./console-format";
-import { findModels } from "./model-catalog";
+import { NODEFORGE_SETTINGS } from "./settings-definition";
+import { partNamed, partsForList, prepareProperty, prepareModel, prepareTolerance, settableName, settableProperties, tokenizeConsole } from "./console-edit";
+import { formatPartInfo, formatVerification } from "./console-format";
 import { configureSlider, removeSlider, sliderFieldNamed, sliderFields, sliderNumbers } from "./sliders";
 import { toSpice } from "../engine";
 import { forgeApp } from "./profile";
 import { nodeforgeRuntime } from "./domain-profile";
 import type { ConsoleResult } from "./terminal";
+
+// =====================================================================================================================
+// GIVEN VALUES                                                                                       @anchor main.given
+// =====================================================================================================================
 
 declare const __FORGE_VERSION__: string;
 const VERSION = desktop?.version ?? __FORGE_VERSION__;
@@ -83,8 +85,22 @@ const SWITCHES: Record<string, keyof Settings> = {
 /** Single-key part shortcuts, as in CircuitJS (from the palette). */
 const PART_KEYS = new Map(partGroups.flat().filter((t) => t.shortcut).map((t) => [t.shortcut!, t.classes[0]] as const));
 
+/** How long a status-bar hint stays up. */
+const HINT_MS = 4000;
+
+/** The shortest time between two status-bar refreshes. */
+const STATUS_REFRESH_MS = 100;
+
+/** How often the circuit's standing problems are checked again. */
+const CONDITIONS_MS = 500;
+
 /** The menu ids the frame runs itself (files, tabs, panels, appearance, Settings, Help); every other id is NodeForge's (`run` hook). */
 const FRAME_ACTIONS = /^(file\.(new|newWindow|open|save|saveAs|close|recent\..+|autosave\..+)|tab\.(next|prev)|view\.(inspector|bottomPanel|theme\.\w+)|app\.settings|about(\..+)?|help\..+)$/;
+
+// =====================================================================================================================
+// STARTUP AND FRAME STATE                                                                          @anchor main.startup
+// The library and Draw menu are read, then the handles the frame fills in as createApp builds it.
+// =====================================================================================================================
 
 async function main(): Promise<void> {
   const [list, drawJson, logo] = await Promise.all([
@@ -116,7 +132,7 @@ async function main(): Promise<void> {
   const hint = { text: "", until: 0 };
   const flash = (msg: string) => {
     hint.text = msg;
-    hint.until = performance.now() + 4000;
+    hint.until = performance.now() + HINT_MS;
     refreshStatus(true);
   };
   /** The answer to something the user just did: in the status bar for a moment, and in the circuit's Messages log. */
@@ -143,6 +159,12 @@ async function main(): Promise<void> {
     void scopeAudio.listen(scope, trace, mode, audioRange(scope, trace), doc.model)
       .catch((error: unknown) => note(`Couldn't play scope audio: ${error instanceof Error ? error.message : String(error)}`, "error"));
   };
+  /** A trace's name as the legend shows it ("V", or "V(R1)" when the scope shows several parts). */
+  const traceLabel = (s: ScopeRuntime, t: ScopeTrace) => scopeTraceName(doc.model, s, t);
+
+  // ===================================================================================================================
+  // SHOWN DOCUMENT AND MENUS                                                                @anchor main.shown-document
+  // ===================================================================================================================
 
   /** Show a document: canvas, inspector, scopes. The frame calls this with the active tab (null on the welcome screen) after every change. */
   let drawing = false;
@@ -248,6 +270,11 @@ async function main(): Promise<void> {
   const grid = () => gridSize(doc.model);
   const sel = () => doc.model.selection;
 
+  // ===================================================================================================================
+  // COMMAND DISPATCH                                                                      @anchor main.command-dispatch
+  // Every menu, tool-strip and key command NodeForge runs itself (the frame runs FRAME_ACTIONS).
+  // ===================================================================================================================
+
   async function run(id: string, fromConsole = false): Promise<void> {
     const consoleSelection = window.getSelection();
     if ((id === "edit.copy" || id === "edit.cut") && consoleSelection && !consoleSelection.isCollapsed && $("terminal-pane").contains(consoleSelection.anchorNode)) {
@@ -272,7 +299,7 @@ async function main(): Promise<void> {
     const switched = SWITCHES[id];
     if (switched) {
       const key = switched;
-      if (key === "backgroundAnalysis") return setBackgroundAnalysis(!settings.backgroundAnalysis);
+      if (key === "backgroundAnalysis") return analysis.setEnabled(!settings.backgroundAnalysis);
       updateSettings({ [key]: !settings[key] } as Partial<Settings>);
       if (key === "showValues") doc.model.labelLayout = null;
       return;
@@ -433,7 +460,7 @@ async function main(): Promise<void> {
         m.rerunSweeps();
         break;
       case "sim.recommend":
-        await recommend();
+        await analysis.recommend();
         break;
       case "models.library":
         openModelLibrary();
@@ -492,126 +519,35 @@ async function main(): Promise<void> {
     }
   }
 
-  /**
-   * Recommended settings come from a background analysis (a worker runs the circuit). With
-   * background analysis on, a circuit that has sat unedited for a moment is analyzed on its own.
-   * With it off, the button or menu action analyzes on demand (still in the background).
-   */
-  const IDLE_BEFORE_ANALYSIS_MS = 1500;
-  const analyzer = new Analyzer();
-  /** Latest result per tab, for the version of the circuit it was worked out for. */
-  const analyses = new WeakMap<CircuitDocument, { key: string; result?: Recommendation; error?: string }>();
-  /** The analysis being run: which tab and version. */
-  let analysisJob: { doc: CircuitDocument; key: string; automatic: boolean } | null = null;
-  /** When the active tab's circuit last changed (for "left unedited for a moment"). */
-  let lastSeen: { doc: CircuitDocument; key: string; at: number } | null = null;
+  // ===================================================================================================================
+  // BACKGROUND ANALYSIS                                                                @anchor main.background-analysis
+  // Recommended settings (background-analysis.ts); the console's analyse command shares its key and input.
+  // ===================================================================================================================
 
-  /** What an analysis depends on: the circuit's version and its tolerance settings. */
-  function analysisKey(d: CircuitDocument): string {
-    const t = d.model.tolerance;
-    return `${d.revision}|${t.enabled ? t.seed : "ideal"}|${settings.solver}:${settings.relTol}`;
-  }
+  const analysis = createBackgroundAnalysis({
+    documents: openDocs,
+    active: () => doc,
+    scopesWidthPx: () => scopesPane.canvas.clientWidth,
+    setRecommendState: (state) => inspector.setRecommendState(state),
+    applied: (d) => { inspector.setModel(d.model); edited(); },
+    note: (message, kind, d) => note(message, kind, d),
+  });
 
-  function analysisInput(m: SimulationModel): AnalysisInput {
-    const t = m.tolerance;
-    return {
-      text: m.serialize(m.circuit.format === "nfg" ? "xml" : m.circuit.format).text,
-      names: m.circuit.elements.map((e, i) => m.designator(e) ?? `#${i}`),
-      tolerance: t.enabled ? { seed: t.seed, perElement: m.circuit.elements.map((e) => (e.tolerance ? { ...e.tolerance } : null)) } : null,
-      timeStep: m.sim.maxTimeStep,
-      sourceFrequency: m.fastestSource()?.frequency ?? 0,
-      accurate: settings.solver === "nodeforge",
-      relTol: settings.relTol,
-      minSpeed: MIN_SPEED_RATIO,
-      maxSpeed: MAX_SPEED_RATIO,
-    };
-  }
+  // ===================================================================================================================
+  // PART AND SCOPE MENUS                                                                          @anchor main.menus
+  // The part and empty-sheet menus; the scope menus are scope-menus.ts.
+  // ===================================================================================================================
 
-  /** Analyze a tab's circuit in the background and remember the result. */
-  async function analyze(d: CircuitDocument, automatic = false): Promise<void> {
-    const key = analysisKey(d);
-    analysisJob = { doc: d, key, automatic };
-    try {
-      analyses.set(d, { key, result: await analyzer.run(analysisInput(d.model)) });
-    } catch (err) {
-      if ((err as Error).message === "cancelled") return;
-      analyses.set(d, { key, error: (err as Error).message });
-    } finally {
-      if (analysisJob?.doc === d && analysisJob.key === key) analysisJob = null;
-    }
-    refreshRecommend();
-  }
-
-  /** Start or cancel background analysis and reflect its state on the recommendation button. */
-  function refreshRecommend(): void {
-    if (!openDocs().length) return;
-    const d = doc, key = analysisKey(d), now = performance.now();
-    if (!lastSeen || lastSeen.doc !== d || lastSeen.key !== key) lastSeen = { doc: d, key, at: now };
-    // an analysis of a version that's gone (or another tab) is no use any more
-    if (analysisJob && (analysisJob.doc !== d || analysisJob.key !== key || (!settings.backgroundAnalysis && analysisJob.automatic))) {
-      analyzer.cancel();
-      analysisJob = null;
-    }
-    const empty = !d.model.circuit.simulatedElements.length;
-    const ready = analyses.get(d)?.key === key;
-    if (settings.backgroundAnalysis && !empty && !ready && !analysisJob && now - lastSeen.at >= IDLE_BEFORE_ANALYSIS_MS) void analyze(d, true);
-    inspector.setRecommendState(
-      empty ? "empty" : analysisJob ? "analyzing" : ready || !settings.backgroundAnalysis ? "ready" : "waiting",
-    );
-  }
-  setInterval(refreshRecommend, 250);
-
-  function setBackgroundAnalysis(enabled: boolean): void {
-    updateSettings({ backgroundAnalysis: enabled });
-    refreshRecommend();
-  }
-
-  /** Show the recommended settings for the active tab (analyzing first if needed) and offer to apply them. */
-  async function recommend(): Promise<void> {
-    const d = doc, m = d.model;
-    if (!m.circuit.simulatedElements.length) return note("Add components to run the simulation.");
-    const key = analysisKey(d);
-    if (analyses.get(d)?.key !== key) {
-      if (!analysisJob) void analyze(d);
-      refreshRecommend();
-      while (analysisJob) await new Promise((r) => setTimeout(r, 100));
-    }
-    const a = analyses.get(d);
-    if (d !== doc || a?.key !== analysisKey(d)) return;
-    if (!a.result) return note(`Analysis failed: ${a.error}`, "error", d);
-    const rec = a.result;
-    const plotWidth = Math.max(100, scopesPane.canvas.clientWidth / Math.max(1, m.scopes.length) - 64);
-    // scopes sample on whole timesteps: aim for the span, show the scale they'll really get
-    const scopeSample = rec.scopeSpan !== null && m.scopes.length ? Math.max(1, Math.round(rec.scopeSpan / plotWidth / rec.timeStep)) * rec.timeStep : null;
-    const pct = (x: number) => `${+(x * 100).toPrecision(2)}%`;
-    const changes: [string, string, string][] = [
-      [settings.solver === "nodeforge" ? "Maximum time step" : "Time step", si(m.sim.maxTimeStep, "s", true), si(rec.timeStep, "s", true)],
-      ["Speed", timesRealTime(m.speedRatio), timesRealTime(rec.speedRatio)],
-    ];
-    if (rec.relTol !== null) changes.push(["Relative tolerance (app setting)", pct(settings.relTol), pct(rec.relTol)]);
-    if (scopeSample !== null) {
-      const perDiv = (sample: number) => `${si((sample * plotWidth) / 10, "s", true)}/div`;
-      changes.push(["Scopes", perDiv(m.scopes[0].speed * m.sim.maxTimeStep), perDiv(scopeSample)]);
-    }
-    if (!(await askToApply("Recommended settings", rec.findings, changes)) || d !== doc) return;
-    applyRecommendation(d, rec);
-  }
-
-  function applyRecommendation(d: CircuitDocument, rec: Recommendation): void {
-    const m = d.model;
-    const plotWidth = Math.max(100, scopesPane.canvas.clientWidth / Math.max(1, m.scopes.length) - 64);
-    const scopeSample = rec.scopeSpan !== null && m.scopes.length ? Math.max(1, Math.round(rec.scopeSpan / plotWidth / rec.timeStep)) * rec.timeStep : null;
-    if (rec.relTol !== null && rec.relTol !== settings.relTol) updateSettings({ relTol: rec.relTol });
-    d.edit(() => {
-      m.setTimeStep(rec.timeStep);
-      m.speedRatio = rec.speedRatio;
-      if (scopeSample !== null) for (const s of m.allScopes) s.setSpeed(scopeSample / rec.timeStep, m.sim.t);
-    });
-    inspector.setModel(m);
-    edited();
-    refreshRecommend();
-  }
-
+  const scopeMenus = createScopeMenus({
+    active: () => doc,
+    edited: () => edited(),
+    fitView: () => run("view.fit"),
+    selectTab: (name) => selectTab(name),
+    audio: scopeAudio,
+    lastAudio,
+    audioTrace,
+    listenTo,
+  });
 
   function addScope(elm: CircuitElm): void {
     let s: ScopeRuntime | null = null;
@@ -639,7 +575,7 @@ async function main(): Promise<void> {
     const many = m.selection.size > 1;
     // a scope on the sheet: its scope settings
     const sheet = !many && elm instanceof ScopeElm ? m.sheetScopes.get(elm) : undefined;
-    if (sheet) return scopeMenu(x, y, sheet, elm as ScopeElm);
+    if (sheet) return scopeMenus.scopeMenu(x, y, sheet, elm as ScopeElm);
     const items: MenuEntry[] = [
       { label: many ? `${m.selection.size} parts selected` : [m.designator(elm), m.kindName(elm)].filter(Boolean).join("  "), header: true },
     ];
@@ -687,402 +623,6 @@ async function main(): Promise<void> {
     }));
   }
 
-  /** Put a docked scope on the sheet, right of the circuit (an edit: it can be undone). */
-  function undockScope(s: ScopeRuntime): void {
-    const m = doc.model, els = m.circuit.elements;
-    const g = 16;
-    const xs = els.flatMap((e) => [e.x, e.x2]), ys = els.flatMap((e) => [e.y, e.y2]);
-    const x = xs.length ? Math.ceil((Math.max(...xs) + 3 * g) / g) * g : 0, y = ys.length ? Math.floor(Math.min(...ys) / g) * g : 0;
-    let elm: ScopeElm | null = null;
-    doc.edit(() => (elm = m.undockScope(s, x, y, 24 * g, 14 * g)));
-    if (elm) {
-      // the whole circuit with its scope in view, the scope selected
-      m.selection.clear();
-      run("view.fit");
-      m.selection.add(elm);
-    }
-    edited();
-  }
-
-  function audioItems(s: ScopeRuntime): MenuEntry[] {
-    const active = scopeAudio.listeningScope === s;
-    const selected = audioTrace(s);
-    const mode = (label: string, mode: ScopeAudioMode, title: string): MenuEntry => ({
-      label, title, checked: active && scopeAudio.mode === mode,
-      action: selected ? () => listenTo(s, selected, mode) : undefined,
-    });
-    return [
-      { label: "Off", checked: !active, action: () => {
-        if (scopeAudio.listeningScope === s) scopeAudio.stop();
-      } },
-      mode("Map value to pitch", "graph", "Higher values produce higher pitches. Uses the initial scope scale. Pausing silences audio."),
-      mode("Play operating waveform", "signal", "Play the selected waveform at simulation speed. Slower simulation lowers pitch. DC is silent. Pausing silences playback."),
-      ...(s.visibleTraces.length ? [{ separator: true, label: "" } as MenuEntry] : []),
-      ...s.visibleTraces.map((trace): MenuEntry => ({
-        label: `On ${traceLabel(s, trace)}`, checked: trace === selected,
-        action: () => {
-          if (scopeAudio.listeningScope === s) listenTo(s, trace, scopeAudio.mode);
-          else lastAudio.set(s, { trace, mode: lastAudio.get(s)?.mode ?? "signal" });
-        },
-      })),
-      ...(s.visibleTraces.length ? [{ separator: true, label: "" } as MenuEntry] : []),
-      mode("Listen at real-time speed", "realtime", "Repeat a recent waveform segment at its original pitch, regardless of simulation speed. Audio starts after enough circuit time is recorded. Pausing silences playback."),
-    ];
-  }
-
-  /**
-   * Scope settings follow one system. Header tiles are on/off switches (sound, Trigger or dB, Auto),
-   * coloured when on; a right-click on one opens its options. The label beside them (time/div, FFT,
-   * X-Y) opens the plot type. The right-click menu has everything: what's plotted, the plot type,
-   * the tiles' settings in their order, measurements, time and navigation, then layout.
-   */
-  const scopeEdit = (change: () => void) => { doc.edit(change); edited(); };
-  /** A trace's name as the legend shows it ("V", or "V(R1)" when the scope shows several parts). */
-  const traceLabel = (s: ScopeRuntime, t: ScopeTrace) => scopeTraceName(doc.model, s, t);
-  /** The edge a trigger switched off had, so switching it back on restores it (session only). */
-  const lastEdge = new WeakMap<ScopeRuntime, number>();
-
-  function setPlot(s: ScopeRuntime, type: "time" | "xy" | "fft"): void {
-    if (type === "xy" && s.visibleTraces.length < 2) return;
-    scopeEdit(preparePlot(s, type));
-  }
-
-  function toggleTile(s: ScopeRuntime, tile: ScopeSwitch): void {
-    const tr = s.view.trigger;
-    switch (tile) {
-      case "auto":
-        if (s.has(ScopeFlag.fft)) return setFFTAuto(s, !!(s.view.fftX || s.view.fftY));
-        return s.isXY ? setXYAuto(s, !s.xyAuto) : setAutoY(s, !s.view.autoY);
-      case "db": return scopeEdit(() => s.toggle(ScopeFlag.logSpectrum));
-      case "trigger": return triggerEdit(() => {
-        if (tr.edge) { lastEdge.set(s, tr.edge); tr.edge = 0; } else tr.edge = lastEdge.get(s) ?? 1;
-      });
-      case "audio": {
-        if (scopeAudio.listeningScope === s) { scopeAudio.stop(); return; }
-        const trace = audioTrace(s);
-        if (trace) listenTo(s, trace, lastAudio.get(s)?.mode ?? "signal");
-      }
-    }
-  }
-
-  /**
-   * Measurements by group, then where they're taken: whole cycles or not, and between cursors A
-   * and B when both are placed (a click on the plot places them).
-   */
-  function measureItems(s: ScopeRuntime): MenuEntry[] {
-    const items: MenuEntry[] = [];
-    for (const group of ["Level", "Timing", "Power"] as const) {
-      items.push(...(items.length ? [{ separator: true, label: "" } as MenuEntry] : []), { label: group, header: true });
-      for (const def of MEASURES.filter((d) => d.group === group)) {
-        const on = measureOn(s, def.key);
-        items.push({ label: def.name, checked: on, action: () => scopeEdit(() => setMeasure(s, def.key, !on)) });
-      }
-    }
-    const cycles = s.measures.has(WHOLE_CYCLES);
-    items.push(
-      { separator: true, label: "" },
-      { label: "Over whole cycles", checked: cycles, title: "From the first to the last rising crossing in the window, so a part-cycle at either end doesn't bias averages and energy.",
-        action: () => scopeEdit(() => { if (cycles) s.measures.delete(WHOLE_CYCLES); else s.measures.add(WHOLE_CYCLES); }) },
-      { label: s.view.cursors.length === 2 ? "Between cursors A and B" : "Click the plot twice to measure between cursors", checked: s.view.cursors.length === 2 },
-    );
-    return items;
-  }
-
-  const triggerEdit = (change: () => void) => { doc.edit(change); edited(); };
-
-  /** Trigger options: Off, the edge, its trace (when there's a choice) and its level. */
-  function triggerItems(s: ScopeRuntime): MenuEntry[] {
-    const tr = s.view.trigger;
-    const edge = (label: string, e: number): MenuEntry => ({ label, checked: tr.edge === e, action: () => triggerEdit(() => { tr.edge = e; }) });
-    const traceOf = s.traces[tr.trace];
-    return [
-      edge("Off", 0),
-      edge("Rising edge", 1),
-      edge("Falling edge", -1),
-      ...(s.visibleTraces.length > 1 ? [{ separator: true, label: "" } as MenuEntry, ...s.visibleTraces.map((t): MenuEntry => {
-        const k = s.traces.indexOf(t);
-        return { label: `On ${traceLabel(s, t)}`, checked: traceOf === t || (!s.visibleTraces.includes(traceOf) && t === s.visibleTraces[0]), action: () => triggerEdit(() => { tr.trace = k; tr.level = null; }) };
-      })] : []),
-      { separator: true, label: "" },
-      { label: "Level: midpoint", checked: tr.level === null, action: () => triggerEdit(() => { tr.level = null; }) },
-      ...(tr.level !== null ? [{ label: `Level: ${si(tr.level, traceOf?.unit ?? "V", true, 4)}`, checked: true, title: "Set by dragging the marker on the axis." }] : []),
-    ];
-  }
-
-  /** The vertical scale: Auto, then per unit a step in or out and centring on zero (manual). */
-  function scaleItems(s: ScopeRuntime): MenuEntry[] {
-    if (s.isXY && !s.has(ScopeFlag.fft)) return xyScaleItems(s);
-    const names: Record<string, string> = { V: "Voltage", A: "Current", W: "Power", C: "Charge" };
-    const units = [...new Set(s.visibleTraces.map((t) => t.unit))];
-    const change = (u: string, edit: (sc: ScopeScale) => void) => () => {
-      const sc = manualScales(s).get(u);
-      if (sc) edit(sc);
-    };
-    return [
-      { label: "Auto", checked: s.view.autoY, action: () => setAutoY(s, !s.view.autoY) },
-      ...units.flatMap((u): MenuEntry[] => {
-        const sc = s.view.autoY ? undefined : s.view.scales.get(u);
-        return [
-          { separator: true, label: "" },
-          { label: `${names[u] ?? u}${sc ? `  ${si(sc.perDiv, u)}/div` : ""}`, header: true },
-          { label: "Zoom in", action: change(u, (x) => { x.perDiv = stepScale(x.perDiv, -1); }) },
-          { label: "Zoom out", action: change(u, (x) => { x.perDiv = stepScale(x.perDiv, 1); }) },
-          { label: "Centre on zero", action: change(u, (x) => { x.center = 0; }) },
-        ];
-      }),
-    ];
-  }
-
-  /** X-Y scale: Auto (fit and center the figure), or the origin in the middle, each axis zoomed. */
-  function xyScaleItems(s: ScopeRuntime): MenuEntry[] {
-    const [tx, ty] = s.visibleTraces;
-    const zoom = (axis: "x" | "y", dir: number) => () => {
-      if (s.xyAuto) setXYAuto(s, false);
-      const sc = s.xyManual![axis];
-      sc.perDiv = stepScale(sc.perDiv, dir);
-    };
-    const axis = (name: "X" | "Y", t: ScopeTrace | undefined): MenuEntry[] => {
-      const sc = s.xyAuto ? undefined : s.xyManual?.[name === "X" ? "x" : "y"];
-      return [
-        { separator: true, label: "" },
-        { label: `${name}${sc && t ? `  ${si(sc.perDiv, t.unit)}/div` : ""}`, header: true },
-        { label: "Zoom in", action: zoom(name === "X" ? "x" : "y", -1) },
-        { label: "Zoom out", action: zoom(name === "X" ? "x" : "y", 1) },
-      ];
-    };
-    return [
-      { label: "Auto", checked: s.xyAuto, title: "Fit and centre the figure gathered so far. Off: the origin in the middle.", action: () => setXYAuto(s, !s.xyAuto) },
-      ...axis("X", tx),
-      ...axis("Y", ty),
-    ];
-  }
-
-  function plotItems(s: ScopeRuntime): MenuEntry[] {
-    const fft = s.has(ScopeFlag.fft), xy = !fft && s.isXY;
-    // V–I: a part's current against its voltage (the first part offering both)
-    const viPart = [...new Set(s.traces.filter((t) => !(t instanceof MathTrace)).map((t) => t.elm))]
-      .find((e) => quantitiesFor(e).some((q) => q.value === ScopeValue.voltage) && quantitiesFor(e).some((q) => q.value === ScopeValue.current));
-    return [
-      { label: "Time", checked: !fft && !xy, action: () => setPlot(s, "time") },
-      { label: "X-Y", checked: xy, title: "One trace against another (choose them under X-Y axes). Requires two traces.", action: s.visibleTraces.length >= 2 ? () => setPlot(s, "xy") : undefined },
-      { label: "V–I curve", title: "A part's current against its voltage, on X-Y.", action: viPart ? () => scopeEdit(() => {
-        const m = doc.model;
-        for (const [flag, v] of [[ScopeFlag.showVoltage, ScopeValue.voltage], [ScopeFlag.showCurrent, ScopeValue.current]] as const) {
-          if (!s.has(flag) || !s.traces.some((t) => t.elm === viPart && t.value === v)) {
-            if (!s.has(flag)) s.toggle(flag);
-            if (!s.traces.some((t) => t.elm === viPart && t.value === v)) m.addToScope(s, viPart, v);
-          }
-        }
-        s.setXYTrace("x", s.traces.find((t) => t.elm === viPart && t.value === ScopeValue.voltage)!);
-        s.setXYTrace("y", s.traces.find((t) => t.elm === viPart && t.value === ScopeValue.current)!);
-        if (!s.isXY) s.clearXY();
-        s.flags = (s.flags & ~ScopeFlag.fft) | ScopeFlag.plotXY;
-      }) : undefined },
-      { label: "FFT", checked: fft, action: () => setPlot(s, "fft") },
-    ];
-  }
-
-  /** A spectrum's options: window, harmonics, logarithmic frequency. */
-  function fftItems(s: ScopeRuntime): MenuEntry[] {
-    const win = (label: string, w: "hann" | "flattop" | "rect", title: string): MenuEntry => ({ label, title, checked: s.fftWindow === w, action: () => scopeEdit(() => { s.fftWindow = w; }) });
-    const option = (label: string, key: string, title?: string): MenuEntry => ({ label, title, checked: s.measures.has(key), action: () => scopeEdit(() => s.setOption(key, !s.measures.has(key))) });
-    return [
-      { label: "dB", checked: s.has(ScopeFlag.logSpectrum), action: () => toggleTile(s, "db") },
-      option("Logarithmic frequency", "logfreq"),
-      option("Harmonics and THD", "harmonics", "Mark harmonics 2–10 of the strongest peak; THD in the legend."),
-      { separator: true, label: "" },
-      { label: "Window", header: true },
-      win("Hann", "hann", "Clean, narrow peaks."),
-      win("Flat-top", "flattop", "Accurate amplitudes (wider peaks)."),
-      win("Rectangular", "rect", "No window: exact for whole periods, leaky otherwise."),
-    ];
-  }
-
-  /** X-Y's options: which trace on each axis, and the trail. */
-  function xyItems(s: ScopeRuntime): MenuEntry[] {
-    const axes = s.xyTraces;
-    const pick = (axis: "x" | "y"): MenuEntry[] => s.visibleTraces.map((t) => ({
-      label: traceLabel(s, t), checked: axes?.[axis === "x" ? 0 : 1] === t,
-      action: () => scopeEdit(() => s.setXYTrace(axis, t)),
-    }));
-    return [
-      { label: "X axis", items: pick("x") },
-      { label: "Y axis", items: pick("y") },
-      { label: "Long trail", checked: s.measures.has("xylong"), title: "Keep the last 65 536 points instead of 4096.", action: () => scopeEdit(() => s.setOption("xylong", !s.measures.has("xylong"))) },
-    ];
-  }
-
-  /** What the header opens: tile options stay open while settings change; the plot type closes. */
-  function scopePanel(s: ScopeRuntime, panel: ScopePanel, x: number, y: number, top?: number): void {
-    if (panel === "plot") return showContextMenu(x, y, plotItems(s), top);
-    const build = { measure: measureItems, trigger: triggerItems, audio: audioItems, scale: scaleItems }[panel];
-    showContextMenu(x, y, () => build(s), top);
-  }
-
-  /** A trace's menu, from its legend entry. */
-  function traceMenu(s: ScopeRuntime, t: ScopeTrace, x: number, y: number, top?: number): void {
-    showContextMenu(x, y, () => {
-      const timePlot = !s.has(ScopeFlag.fft) && !s.isXY;
-      const tr = s.view.trigger;
-      const playing = scopeAudio.listeningScope === s && scopeAudio.listeningTrace === t;
-      const others = s.traces.filter((o) => o !== t && !(o instanceof MathTrace));
-      const math = (op: MathOp, b: ScopeTrace | null) => scopeEdit(() => doc.model.addMathTrace(s, op, t, b));
-      const withOther = (label: string, op: MathOp, sign: string): MenuEntry => ({
-        label, items: others.map((o) => ({ label: `${sign} ${traceLabel(s, o)}`, action: () => math(op, o) })),
-      });
-      return [
-        { label: t instanceof MathTrace ? traceLabel(s, t) : `${doc.model.designator(t.elm) ?? doc.model.kindName(t.elm)}  ${traceLabel(s, t)}`, header: true },
-        ...(timePlot ? [{ label: "Trigger on this trace", checked: tr.edge !== 0 && s.traces[tr.trace] === t,
-          action: () => triggerEdit(() => {
-            if (tr.edge !== 0 && s.traces[tr.trace] === t) tr.edge = 0;
-            else { tr.trace = s.traces.indexOf(t); tr.level = null; tr.edge ||= 1; }
-          }) }] : []),
-        { label: "Listen to this trace", checked: playing, action: () => {
-          if (playing) scopeAudio.stop();
-          else listenTo(s, t, lastAudio.get(s)?.mode ?? "signal");
-        } },
-        { separator: true, label: "" },
-        // trace math with the scope's other traces (A − B: a differential probe between two voltages)
-        ...(t instanceof MathTrace ? [{ label: "Remove trace", action: () => scopeEdit(() => doc.model.removeTrace(s, t)) }] : [
-          ...(others.length ? [withOther("Subtract", "sub", "−"), withOther("Add", "add", "+"), withOther("Multiply by", "mul", "×"), withOther("Divide by", "div", "÷")] : []),
-          { label: "Integrate", action: () => math("int", null) },
-          { label: "Differentiate", action: () => math("der", null) },
-        ]),
-      ];
-    }, top);
-  }
-
-  /** The right-click menu: every setting, in the header's order (see scopeEdit). */
-  function scopeMenu(x: number, y: number, s: ScopeRuntime, sheet?: ScopeElm): void {
-    showContextMenu(x, y, scopeMenuEntries(s, sheet));
-  }
-
-  /** The items of the scope's right-click menu (on the pane's tile or on the sheet). */
-  function scopeMenuEntries(s: ScopeRuntime, sheet?: ScopeElm): MenuEntry[] {
-    const m = doc.model;
-    const has = (f: number) => s.has(f);
-    const fft = has(ScopeFlag.fft), xy = !fft && s.isXY, timePlot = !fft && !xy;
-    const value = (label: string, v: number): MenuEntry => ({
-      label,
-      checked: v === ScopeValue.voltage ? has(ScopeFlag.showVoltage) && s.traces.some((tr) => tr.value === v)
-        : v === ScopeValue.current ? has(ScopeFlag.showCurrent) && s.traces.some((tr) => tr.value === v) : s.traces.some((tr) => !(tr instanceof MathTrace) && tr.value === v),
-      action: () => scopeEdit(() => m.toggleScopeValue(s, v)),
-    });
-    // what the scope's parts offer: voltage, current and power, and each part's own (Vgs, Ic, R…)
-    const quantities = new Map<number, string>();
-    for (const e of new Set(s.traces.filter((t) => !(t instanceof MathTrace)).map((t) => t.elm))) {
-      for (const q of quantitiesFor(e)) if (!quantities.has(q.value)) quantities.set(q.value, q.name);
-    }
-    const sep: MenuEntry = { separator: true, label: "" };
-    return [
-      { label: sheet ? "Scope on schematic" : "Scope", header: true },
-      ...[...quantities].map(([v, name]) => value(name, v)),
-      sep,
-      ...plotItems(s),
-      sep,
-      ...(s.visibleTraces.length ? [{ label: "Sound", items: audioItems(s) }] : []),
-      ...(timePlot ? [{ label: "Trigger", items: triggerItems(s) }] : []),
-      ...(fft ? [{ label: "Spectrum", items: fftItems(s) }] : []),
-      ...(xy ? [{ label: "X-Y axes", items: xyItems(s) }] : []),
-      ...(xy ? [{ label: "Scale", items: scaleItems(s) }] : []),
-      ...(timePlot ? [{ label: "Scale", items: scaleItems(s) }, { label: "Measurements", items: measureItems(s) }] : []),
-      sep,
-      ...(timePlot ? [
-        { label: "Faster time scale", action: () => s.setSpeed(s.speed / 2, m.sim.t) },
-        { label: "Slower time scale", action: () => s.setSpeed(s.speed * 2, m.sim.t) },
-        { label: "Return to live", action: s.view.live ? undefined : () => s.goLive() },
-      ] : []),
-      { label: "Zoom back", action: s.canNavBack ? () => s.navBack() : undefined },
-      { label: "Fit", key: "Space", title: "Live at its own time per division, every axis automatic. Double-click does the same.", action: () => s.resetView(m.sim.t) },
-      ...(MEASUREMENT_CURSORS ? [{ label: "Clear cursors", action: s.view.cursors.length ? () => (s.view.cursors = []) : undefined }] : []),
-      { label: "Clear recording", action: () => s.reset() },
-      sep,
-      ...(sheet
-        ? [
-          { label: "Dock in scope panel", action: () => {
-            scopeEdit(() => m.dockScope(sheet));
-            updateSettings({ showBottomPanel: true });
-            selectTab("scopes");
-          } },
-          { label: "Delete", action: () => scopeEdit(() => m.removeScope(s.id)) },
-        ] as MenuEntry[]
-        : [
-          { label: "Stack with previous", action: s.position > 0 ? () => { doc.edit(() => m.stackScope(s)); edited(); } : undefined },
-          { label: "Move to own column", action: m.isStacked(s) ? () => { doc.edit(() => m.unstackScope(s)); edited(); } : undefined },
-          ...(SHEET_SCOPES.on ? [{ label: "Undock onto schematic", action: s.sweep ? undefined : () => undockScope(s) }] : []),
-          { label: "Remove scope", action: () => { doc.edit(() => m.removeScope(s.id)); edited(); } },
-        ] as MenuEntry[]),
-    ];
-  }
-
-  /**
-   * The schematic, or its selection, written as an image through the shell's export, with the circuit's options (Settings › Export's, with what its window changed). `window`
-   * opens the export window first, which changes them; `format` is the one the Terminal was told, else the options' own.
-   */
-  async function exportImage(format: ImageFormat | null, selection: boolean, window: boolean): Promise<ConsoleResult> {
-    const target = doc;
-    const only = selection ? new Set(target.model.selection) : null;
-    const store = figureStore(target);
-    const options = circuitFigureOptions(store);
-    const figure = () => (format ? { ...options.value(), format } : options.value());
-    const circuitName = () => withoutCircuitExtension(target.name);
-    const render = () => schematicImage(target.model, {
-      figure: figure(), fonts: { font: settings.imageFont, mathFont: settings.imageMathFont },
-      designators: settings.figureDesignators, values: settings.figureValues, only,
-    });
-    const name = circuitName() + (selection ? " selection" : "");
-    const result = await exportFiles({
-      ...exportHost(),
-      ...(window ? { window: {
-        title: selection ? "Export selection" : "Export circuit",
-        sections: () => exportSections(store),
-        subscribe: onSettingsChange,
-        preview: async () => {
-          const { format, dpi, background } = figure();
-          const { bytes, width, height } = await render();
-          const transparent = effectiveBackground(background, format) === "transparent";
-          return { content: { kind: "image" as const, src: await dataUrl(bytes, imageMime(format)) }, width, height, ...(format === "svg" ? {} : { dpi }), transparent };
-        },
-      } } : {}),
-    }, () => [{ name, format: EXPORT_FORMATS.find((f) => f.id === figure().format)!, bytes: async () => (await render()).bytes }]);
-    if (!result) return { lines: ["Export cancelled."] };
-    const at = figure().format === "svg" ? "" : ` at ${figure().dpi} dpi`;
-    return { lines: [`Exported ${result.written.map((path) => path.split(/[\\/]/).pop()).join(", ")}${at}.`] };
-  }
-
-  /** Untitled circuits' export options, kept while they are open; a saved circuit's are kept by its path in the settings. */
-  const untitledFigures = new WeakMap<CircuitDocument, Partial<FigureOptions>>();
-  const figureStore = (d: CircuitDocument): FigureStore => ({
-    stored: () => (d.path ? settings.figureByPath[d.path] : untitledFigures.get(d)) ?? {},
-    store: (changed) => {
-      if (!d.path) { untitledFigures.set(d, changed); return; }
-      const figureByPath = { ...settings.figureByPath };
-      if (Object.keys(changed).length) figureByPath[d.path] = changed; else delete figureByPath[d.path];
-      updateSettings({ figureByPath });
-    },
-  });
-
-  /** What every export is done with: never a circuit file or an open original, and a taken name as Settings says. */
-  const exportHost = (): ExportHost => ({
-    bridge: desktop ?? null, formats: EXPORT_FORMATS, overwrite: settings.exportExists,
-    protectedPaths: () => openDocs().flatMap((d) => (d.path ? [d.path] : [])),
-  });
-
-  /** Bytes as an address an image element can show. */
-  const dataUrl = (bytes: Uint8Array, mime: string) => new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = () => reject(new Error("The preview could not be drawn."));
-    reader.readAsDataURL(new Blob([bytes as BlobPart], { type: mime }));
-  });
-
-  /** Export one text file through the shell's export dialog (desktop); never a circuit file or an open original. */
-  async function exportText(name: string, format: string, text: string, cancelled = "Export cancelled."): Promise<ConsoleResult> {
-    const result = await exportFiles(exportHost(), [{ name, format: EXPORT_FORMATS.find((f) => f.id === format)!, bytes: () => new TextEncoder().encode(text) }]);
-    if (!result) return { lines: [cancelled] };
-    return { lines: [`Exported ${result.written.map((path) => path.split(/[\\/]/).pop()).join(", ")}.`] };
-  }
-
   /** The `scope` command's list, info and remove (the shell's) over this window's open circuit. */
   const scopeKind = (s: ScopeRuntime) => (s.isXY ? "X-Y plot" : s.has(ScopeFlag.fft) ? "FFT spectrum" : "Time plot");
   const scopeTraces = (s: ScopeRuntime) => s.visibleTraces.map((t) => [doc.model.designator(t.elm) ?? doc.model.kindName(t.elm), traceLabel(s, t)]);
@@ -1112,6 +652,24 @@ async function main(): Promise<void> {
       return [...lines, ...tables.flatMap((table) => table.rows.map(([label, comment]) => ({ type: "entry" as const, label, comment })))];
     },
     select: (elm) => { doc.model.selection.clear(); doc.model.selection.add(elm); refreshMenus(); },
+  });
+
+  // ===================================================================================================================
+  // IMAGE AND TEXT EXPORT                                                                        @anchor main.export
+  // The schematic as an image and the Terminal's text files (circuit-export.ts).
+  // ===================================================================================================================
+
+  const { exportImage, exportText } = createCircuitExport({ active: () => doc, documents: openDocs });
+
+  // ===================================================================================================================
+  // CONSOLE COMMANDS                                                                            @anchor main.console
+  // The Terminal's commands; the sweeps, power report, models and tools are console-analyses.ts.
+  // ===================================================================================================================
+
+  const { dcSweepCommand, acSweepCommand, stepSweepCommand, powerCommand, consoleModels, consoleTool } = createConsoleAnalyses({
+    active: () => doc,
+    edited: () => { edited(); inspector.setModel(doc.model); },
+    selectTab: (name) => selectTab(name),
   });
 
   /**
@@ -1187,7 +745,7 @@ async function main(): Promise<void> {
     if (command === "models") return await consoleModels(args, signal);
     if (command === "analyse" && args[0] === "auto") {
       const before = settings.backgroundAnalysis;
-      if (args[1]) setBackgroundAnalysis(args[1] === "on");
+      if (args[1]) analysis.setEnabled(args[1] === "on");
       return { lines: [args[1] ? switchStatus("automatic analysis", before, settings.backgroundAnalysis) : `Automatic analysis is ${settings.backgroundAnalysis ? "on" : "off"}.`] };
     }
     if (command === "scope" && args[0] === "linked") {
@@ -1343,7 +901,7 @@ async function main(): Promise<void> {
       try { rec = await worker.run(analysisInput(target.model)); } finally { signal?.removeEventListener("abort", cancel); worker.dispose(); }
       if (signal?.aborted) throw new Error("Cancelled.");
       if (target !== doc || key !== analysisKey(target)) throw new Error("Circuit changed during analysis; run the command again.");
-      if (arg === "apply") applyRecommendation(target, rec);
+      if (arg === "apply") analysis.apply(target, rec);
       return { lines: [...rec.findings,
         `Maximum time step: ${si(rec.timeStep, "s", true)}`, `Simulation speed: ${Number(rec.speedRatio.toPrecision(4))}×`, ...(rec.relTol === null ? [] : [`Relative tolerance: ${rec.relTol * 100}%`]),
         ...(arg === "apply" ? ["Recommended settings applied."] : ["Use analyse apply to apply these settings."])] };
@@ -1585,190 +1143,10 @@ async function main(): Promise<void> {
     return { lines: [`${command}: unknown command. Type help to list commands.`] };
   }
 
-  /** `dcsweep <source> <start> <stop> <step> <quantity>…`: a DC sweep, plotted in a new scope. */
-  function dcSweepCommand(args: string[]): ConsoleResult {
-    const m = doc.model;
-    const [name, ...rest] = args;
-    const source = m.circuit.elements.find((e) => m.designator(e)?.toLowerCase() === name?.toLowerCase());
-    if (!source) return { lines: [`${name ?? ""}: no such part`] };
-    const nums = rest.slice(0, 3).map((x) => readValue(x, source instanceof CurrentElm ? "A" : "V"));
-    if (nums.length < 3 || nums.some((x) => !Number.isFinite(x))) return { lines: ["Give the start, stop and step, e.g. dcsweep V1 0 10 0.1 V(R1)"] };
-    const quantities = rest.slice(3);
-    if (!quantities.length) return { lines: ["Name what to plot, e.g. V(R1) Ic(Q1)"] };
-    const traces = [];
-    for (const q of quantities) {
-      try { traces.push(m.traceFor(q)); } catch (error) { return { lines: [error instanceof Error ? error.message : String(error)] }; }
-    }
-    const r = m.dcSweep(source, nums[0], nums[1], nums[2], traces);
-    if (typeof r === "string") return { lines: [`DC sweep: ${r}.`] };
-    selectTab("scopes");
-    const sw = r.sweep!;
-    return { lines: [`DC sweep of ${sw.label}: ${sw.x.length} points in scope ${m.scopes.indexOf(r) + 1}${sw.failed.length ? `, ${sw.failed.length} without an operating point` : ""}.`] };
-  }
-
-  /** `ac <source> <fstart> <fstop> [points per decade] <quantity>…`: a Bode plot in a new scope. */
-  function acSweepCommand(args: string[]): ConsoleResult {
-    const m = doc.model;
-    const [name, ...rest] = args;
-    const source = m.circuit.elements.find((e) => m.designator(e)?.toLowerCase() === name?.toLowerCase());
-    if (!source) return { lines: [`${name ?? ""}: no such part`] };
-    const [fStart, fStop] = rest.slice(0, 2).map((x) => readValue(x, "Hz"));
-    if (!(fStart > 0) || !(fStop > fStart)) return { lines: ["Give the start and stop frequencies, e.g. ac V1 10 1Meg V(R2)"] };
-    // points per decade: a plain number before the quantities (20 when none)
-    const perDecade = /^\d+$/.test(rest[2] ?? "") ? Number(rest[2]) : 20;
-    const quantities = rest.slice(/^\d+$/.test(rest[2] ?? "") ? 3 : 2);
-    if (!quantities.length) return { lines: ["Name what to plot, e.g. V(R2)"] };
-    const traces = [];
-    for (const q of quantities) {
-      try { traces.push(m.traceFor(q)); } catch (error) { return { lines: [error instanceof Error ? error.message : String(error)] }; }
-    }
-    const r = m.acSweep(source, fStart, fStop, perDecade, traces);
-    if (typeof r === "string") return { lines: [`AC sweep: ${r}.`] };
-    selectTab("scopes");
-    const sw = r.sweep!;
-    return { lines: [`${sw.title}: ${sw.x.length} points from ${si(fStart, "Hz", true)} to ${si(sw.x[sw.x.length - 1], "Hz", true)} in scope ${m.scopes.indexOf(r) + 1}.`] };
-  }
-
-  /**
-   * `stepsweep <part> [property] <values> for <time> <quantity>…`: a run per value (a list a,b,c or
-   * start:stop:step), each from the start, the quantities overlaid in a new scope.
-   */
-  function stepSweepCommand(args: string[]): ConsoleResult {
-    const m = doc.model;
-    const usage = "e.g. stepsweep R1 1k,4.7k,10k for 2ms V(C1)  or  stepsweep C1 capacitance 1u:10u:3u for 5ms V(C1)";
-    const forAt = args.indexOf("for");
-    if (forAt < 2 || !args[forAt + 1]) return { lines: [`Give the values and the time, ${usage}`] };
-    const part = m.circuit.elements.find((e) => m.designator(e)?.toLowerCase() === args[0].toLowerCase());
-    if (!part) return { lines: [`${args[0]}: no such part`] };
-    const words = args.slice(1, forAt - 1), spec = args[forAt - 1];
-    let values: number[];
-    // the values are read in the property's own unit
-    let unit: string;
-    try { unit = namedProperty(part, words).unit ?? ""; } catch (error) { return { lines: [error instanceof Error ? error.message : String(error)] }; }
-    const range = spec.split(":");
-    if (range.length === 3) {
-      const [a, b, s] = range.map((x) => readValue(x, unit));
-      const n = Math.round((b - a) / s);
-      values = n >= 0 && n < 100 ? Array.from({ length: n + 1 }, (_, i) => a + i * s) : [];
-    } else values = spec.split(",").map((x) => readValue(x, unit));
-    if (!values.length || values.some((v) => !Number.isFinite(v))) return { lines: [`${spec}: not a list (a,b,c) or range (start:stop:step) of values`] };
-    const seconds = readValue(args[forAt + 1], "s");
-    if (!(seconds > 0)) return { lines: [`${args[forAt + 1]}: not a time`] };
-    // the property and every value checked on the part itself (nothing is changed on it)
-    try { for (const v of values) prepareProperty(part, [...words, String(v)]); } catch (error) { return { lines: [error instanceof Error ? error.message : String(error)] }; }
-    const traces = [];
-    for (const q of args.slice(forAt + 2)) {
-      try { traces.push(m.traceFor(q)); } catch (error) { return { lines: [error instanceof Error ? error.message : String(error)] }; }
-    }
-    if (!traces.length) return { lines: [`Name what to plot, ${usage}`] };
-    const r = m.paramSweep(part, values, (v) => si(v, ""), (copy, v) => prepareProperty(copy, [...words, String(v)])(), seconds, traces);
-    if (typeof r === "string") return { lines: [`Parameter sweep: ${r}.`] };
-    selectTab("scopes");
-    return { lines: [`${r.sweep!.title}: ${values.length} runs of ${si(seconds, "s", true)} in scope ${m.scopes.indexOf(r) + 1}${r.sweep!.failed.length ? `, ${r.sweep!.failed.length} stopped` : ""}.`] };
-  }
-
-  /** `power`: the report; `power reset`; `power load <part> [on|off]`. */
-  function powerCommand(args: string[]): ConsoleResult {
-    const m = doc.model;
-    if (args[0] === "reset") { m.power.reset(); return { lines: ["Power averages restarted."] }; }
-    if (args[0] === "load") {
-      const elm = m.circuit.elements.find((e) => m.designator(e)?.toLowerCase() === args[1]?.toLowerCase());
-      if (!elm) return { lines: [`${args[1]}: no such part`] };
-      const name = m.designator(elm);
-      if (args[2]) { doc.edit(() => (elm.powerLoad = args[2].toLowerCase() === "on")); edited(); inspector.setModel(m); }
-      return { lines: [`${name} ${elm.powerLoad ? "is" : "isn't"} a load.`] };
-    }
-    const r = m.power.report();
-    if (!r) return { lines: ["Run the simulation first."] };
-    const name = (e: CircuitElm) => m.designator(e) ?? m.kindName(e);
-    const w = (p: number) => si(p, "W", true);
-    const lines: string[] = [r.marker
-      ? `Averages over ${r.cycles} cycle${r.cycles === 1 ? "" : "s"} of ${name(r.marker)} (${si(r.seconds, "s", true)}, ${si(r.cycles / r.seconds, "Hz", true)}).`
-      : `Averages over the run so far (${si(r.seconds, "s", true)}; no repeating switch or rectifier found).`];
-    lines.push(`Input ${w(r.input)}${r.sources.length ? `: ${r.sources.map((x) => `${name(x.elm)} ${w(x.power)}`).join(", ")}` : ""}.`);
-    const loads = r.parts.filter((x) => x.elm.powerLoad);
-    lines.push(r.output === null
-      ? "Output: no parts marked as loads (power load <part> on)."
-      : `Output ${w(r.output)}: ${loads.map((x) => `${name(x.elm)} ${w(x.power)}`).join(", ")}. Efficiency ${r.input > 0 ? `${((100 * r.output) / r.input).toFixed(1)}%` : "–"}.`);
-    // stored: what capacitors and inductors gained (not losses; about 0 once the circuit settles)
-    const worth = (p: number) => Math.abs(p) > 1e-4 * Math.max(Math.abs(r.input), 1e-12);
-    const stored = r.parts.filter((x) => !x.elm.powerLoad && storesEnergy(x.elm)).reduce((s, x) => s + x.power, 0);
-    if (worth(stored)) lines.push(`Stored ${w(stored)} (capacitors and inductors, not yet settled).`);
-    // the losses: everything else taking a share worth listing
-    const losses = r.parts.filter((x) => !x.elm.powerLoad && !storesEnergy(x.elm) && worth(x.power));
-    const total = losses.reduce((s, x) => s + x.power, 0);
-    const rows = losses.map((x) => [name(x.elm), m.kindName(x.elm), w(x.power),
-      x.switching !== undefined ? `conduction ${w(x.power - x.switching)}, switching ${w(x.switching)}` : ""]);
-    return { lines: [...lines, `Losses ${w(total)}:`], tables: rows.length ? [{ headers: [], rows }] : [] };
-  }
-
-
-  async function consoleModels(args: string[], signal?: AbortSignal): Promise<ConsoleResult> {
-    await modelLibrary.load();
-    if (args[0] === "check") {
-      const entry = modelLibrary.find(args.slice(1).join(" "));
-      if (!entry) throw new Error("models check: no such model");
-      if (!desktop) return { lines: ["Model comparison requires ngspice in the desktop app. No check was run."] };
-      const cancel = () => desktop?.cancelChecks();
-      signal?.addEventListener("abort", cancel, { once: true });
-      let result;
-      try { result = await desktop.models.check(JSON.stringify([entry])); }
-      finally { signal?.removeEventListener("abort", cancel); }
-      if (signal?.aborted) throw new Error("Cancelled.");
-      if ("error" in result) throw new Error(result.error);
-      return { tables: [numberedTable(["Model", "Difference", "Note"], result.results.map((r) => [r.name,
-        r.error === null ? "—" : `${Number(r.error.toPrecision(4))}%`, r.error === null ? `not checked: ${r.note}` : "from ngspice"]), true)] };
-    }
-    if (args[0] === "import") {
-      const link = args.slice(1).join(" ");
-      let files: { text: string; path: string }[];
-      if (link) {
-        if (!/^https?:\/\//i.test(link)) throw new Error("models import: use a web link, or omit it to choose local files");
-        if (desktop) {
-          const result = await desktop.models.download(link);
-          if ("error" in result) throw new Error(result.error);
-          files = [{ path: result.name, text: result.text }];
-        } else {
-          const response = await fetch(link, { signal });
-          if (!response.ok) throw new Error(`Download failed (${response.status})`);
-          files = [{ path: link, text: await response.text() }];
-        }
-      } else if (desktop) files = await desktop.models.openFiles();
-      else files = await new Promise<{ path: string; text: string }[]>((resolve) => {
-        const input = Object.assign(document.createElement("input"), { type: "file", multiple: true, accept: ".lib,.mod,.cir,.txt,.spice" });
-        input.oncancel = () => resolve([]);
-        input.onchange = async () => resolve(await Promise.all(Array.from(input.files ?? []).map(async (f) => ({ path: f.name, text: await f.text() }))));
-        input.click();
-      });
-      if (signal?.aborted) throw new Error("Cancelled.");
-      const results = files.map((f) => findModels(f.text, f.path));
-      const models = results.flatMap((r) => r.models);
-      if (!models.length) return { lines: [files.length ? "No supported models found." : "Import cancelled."] };
-      const collisions = models.filter((m) => modelLibrary.find(m.name));
-      if (collisions.length) throw new Error(`Import would replace existing models (${collisions.map((m) => m.name).join(", ")}). Use the Model library dialog to review replacements.`);
-      await modelLibrary.add(models);
-      return { lines: [`Imported ${models.length} models.`, ...results.flatMap((r) => r.skipped.map((s) => `Skipped: ${s}`))],
-        tables: [numberedTable(["Model", "Kind"], models.map((m) => [m.name, m.kind]))] };
-    }
-    const terms = args.map((s) => s.toLowerCase());
-    const list = modelLibrary.all.filter((m) => terms.every((term) => `${m.kind} ${m.name} ${m.description ?? ""}`.toLowerCase().includes(term)));
-    return list.length ? { tables: [numberedTable(["Model", "Kind", "Description"], list.map((m) => [m.name, m.kind, m.description ?? ""]))] }
-      : { lines: ["No matching models."] };
-  }
-
-  function consoleTool(tool: string, count: number, signal?: AbortSignal): Promise<ConsoleResult> {
-    const text = doc.model.serialize("xml").text;
-    return new Promise((resolve, reject) => {
-      const worker = new Worker("console-tools-worker.js");
-      const finish = (error?: string, result: ConsoleResult = {}) => { clearTimeout(timeout); signal?.removeEventListener("abort", cancel); worker.terminate(); error ? reject(new Error(error)) : resolve(result); };
-      const cancel = () => finish("Cancelled.");
-      const timeout = setTimeout(() => finish("Tool stopped after the 120-second limit; try fewer runs/steps."), 120000);
-      signal?.addEventListener("abort", cancel, { once: true });
-      worker.onmessage = (e) => finish(e.data.error, { lines: e.data.lines, tables: e.data.tables });
-      worker.onerror = (e) => finish(e.message || "Tool failed.");
-      worker.postMessage({ text, tool, count, solver: settings.solver, relTol: settings.relTol });
-    });
-  }
+  // ===================================================================================================================
+  // STATUS BAR AND CONDITIONS                                                                       @anchor main.status
+  // The circuit's standing problems, the details of the part under the pointer and the status bar's part.
+  // ===================================================================================================================
 
   const partKeys = new WeakMap<object, number>();
   let nextPartKey = 0;
@@ -1837,9 +1215,9 @@ async function main(): Promise<void> {
   let drawnLog: unknown = null, drawnRevision = -1;
   function refreshStatus(force = false): void {
     const now = performance.now();
-    if (!app || (!force && now - lastStatus < 100)) return;
+    if (!app || (!force && now - lastStatus < STATUS_REFRESH_MS)) return;
     lastStatus = now;
-    if (now - lastConditions > 500) { lastConditions = now; watchConditions(doc); }
+    if (now - lastConditions > CONDITIONS_MS) { lastConditions = now; watchConditions(doc); }
     const log = openDocs().length ? doc.messages : app.messages;
     if (!$("bottom").hidden && !$("messages-pane").hidden && (log !== drawnLog || log.revision !== drawnRevision)) {
       drawnLog = log;
@@ -1849,6 +1227,11 @@ async function main(): Promise<void> {
     }
     app.refreshStatus();
   }
+
+  // ===================================================================================================================
+  // FRAME WIRING                                                                                     @anchor main.frame
+  // Settings watch, inspector, createApp, keys and the animation loop: the frame NodeForge runs in (the result).
+  // ===================================================================================================================
 
   // Menu state follows the sheet: the settings that menus tick, the paper colour, the solver and the tool strip's symbols.
   onSettingsChange(() => {
@@ -1898,11 +1281,11 @@ async function main(): Promise<void> {
   const scopeHost: ScopeHost = {
     model: () => doc.model,
     listeningTrace: (scope) => scopeAudio.listeningScope === scope ? scopeAudio.listeningTrace : null,
-    toggle: (scope, tile) => toggleTile(scope, tile),
-    panel: scopePanel,
+    toggle: (scope, tile) => scopeMenus.toggleTile(scope, tile),
+    panel: scopeMenus.scopePanel,
     traceMenu: (scope, trace, x, y, top) => {
       canvas.cancelGesture(); // a press on a sheet scope's legend began as the sheet's
-      traceMenu(scope, trace, x, y, top);
+      scopeMenus.traceMenu(scope, trace, x, y, top);
     },
     beginTriggerEdit: () => doc.beginChange(),
     endTriggerEdit: (changed) => { doc.endChange(changed); if (changed) edited(); },
@@ -1938,7 +1321,7 @@ async function main(): Promise<void> {
           doc.model.selected = elm;
           refreshStatus(true);
           refreshMenus();
-          return scopeMenuEntries(scope, elm);
+          return scopeMenus.scopeMenuEntries(scope, elm);
         },
       });
       // labels are measured and kept with their text: lay them out again in a newly chosen number format
@@ -1960,7 +1343,7 @@ async function main(): Promise<void> {
         linked: () => settings.linkedReadout,
         onContextMenu: (id) => {
           const s = id === null ? undefined : doc.model.scopes.find((x) => String(x.id) === id);
-          return s ? scopeMenuEntries(s) : [];
+          return s ? scopeMenus.scopeMenuEntries(s) : [];
         },
       },
       ready: (pane: ScopePane) => { scopesPane = pane; },

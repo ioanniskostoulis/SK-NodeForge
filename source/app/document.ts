@@ -6,7 +6,8 @@ import {
   AnalogSwitchElm, ComparatorElm, DarlingtonElm, DPDTSwitchElm, GateElm, MBBSwitchElm, NortonAmpElm, OpAmpElm, OpAmpRealElm, PotElm, RelayElm, SCRElm, Switch2Elm, TransistorElm, TriacElm, TriodeElm, TriStateElm, UnijunctionElm,
   chooseFormat, WattmeterElm, OTAElm, OptocouplerElm, MotorProtectionSwitchElm, SYMBOL_FLIP_X, SYMBOL_FLIP_Y, SYMBOL_SWAP_XY,
 } from "../engine";
-import { type ScopeRuntime, SimulationModel, type Snapshot } from "./model";
+import { SimulationModel, type Snapshot } from "./model";
+import type { ScopeRuntime } from "./scope-runtime";
 import { isTransformer, transformerHandles, type TransformerPart } from "./transformer-geometry";
 import { chipLeadHandles, isLeadPart, type LeadPart } from "./chip-handles";
 import { Viewport } from "forge-shell/app/viewport";

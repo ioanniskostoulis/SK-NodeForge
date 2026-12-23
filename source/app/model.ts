@@ -23,522 +23,64 @@ import { formatTemperature } from "./temperature";
 import { modelLibrary } from "./model-library";
 import { CurrentFlow } from "./current-flow";
 import { isSource, PowerMeter } from "./power";
-import { Recording } from "./recording";
-import type { Envelope, FFTWindow, HeldScale } from "./scope-math";
-import { defaultQuantities, type Quantity, quantitiesFor, quantityOf, readQuantity } from "./scope-quantities";
-import { type Ast, compileExpr, parseExpr, printExpr, refsOf, sourceExpr, unitOf } from "./scope-expr";
-import type { Range } from "./scope-nav";
-import { AudioCapture } from "./audio-capture";
+import { defaultQuantities, quantitiesFor, readQuantity } from "./scope-quantities";
+import { parseExpr, refsOf, sourceExpr } from "./scope-expr";
 import { Tolerance } from "./tolerance";
 import type { PlacedLabel } from "./labels";
-import { windingLoops, windingPoints, isTransformer, type TransformerPart } from "./transformer-geometry";
-import { bodyBox } from "./symbols";
+import { isTransformer } from "./transformer-geometry";
+import { distanceToBox, distanceToElement } from "./part-distance";
+import { ExprTrace, MATH_OPS, type MathOp, MathTrace, ScopeTrace } from "./scope-traces";
+import { ScopeRuntime, SHEET_SCOPES } from "./scope-runtime";
 
-/** One scoped value: which element and what of it (its samples are in the scope's recording). */
-export class ScopeTrace {
-  constructor(readonly elm: CircuitElm, readonly value: number) {}
+// =====================================================================================================================
+// GIVEN VALUES                                                                                      @anchor model.given
+// =====================================================================================================================
 
-  get quantity(): Quantity {
-    return quantityOf(this.elm, this.value);
-  }
+/** Simulation speed range, as circuit time per real second: 10⁻⁸ to 100 × real time. */
+export const MAX_SPEED_RATIO = 100;
+export const MIN_SPEED_RATIO = 1e-8;
 
-  get unit(): string {
-    return this.quantity.unit;
-  }
+/** Timesteps per second of wall-clock time for each unit of CircuitJS's iteration count. */
+const STEPS_PER_ITERATION = 160;
 
-  /** Its value now. */
-  read(): number {
-    return readQuantity(this.elm, this.value);
-  }
-}
+/** The longest frame the simulation catches up on (s): a slower frame runs as this long. */
+const MAX_FRAME_S = 0.1;
 
-/**
- * A trace computed from an expression of parts' quantities (typed in the terminal): V(D1)*I(D1),
- * Vgs(M1) - 2… It reads its quantities each timestep. It isn't a CircuitJS plot: it saves as
- * NodeForge metadata, its quantities written by part number.
- */
-export class ExprTrace extends ScopeTrace {
-  private readonly fn: (values: ArrayLike<number>) => number;
-  private readonly values: Float64Array;
+/** How long one frame may spend simulating. */
+const FRAME_BUDGET_MS = 25;
 
-  constructor(readonly ast: Ast, readonly refs: { elm: CircuitElm; quantity: Quantity }[]) {
-    super(refs[0].elm, -2);
-    this.fn = compileExpr(ast);
-    this.values = new Float64Array(refs.length);
-  }
+/** The wall-clock time over which the speed reached is averaged (s). */
+const RATE_WINDOW_S = 0.5;
 
-  override get unit(): string {
-    const refs = refsOf(this.ast);
-    return unitOf(this.ast, (r) => this.refs[refs.findIndex((x) => x.label === r.label && x.part === r.part)].quantity.unit);
-  }
+/** 0 °C in kelvin. */
+const ZERO_CELSIUS_K = 273.15;
 
-  override read(): number {
-    for (let k = 0; k < this.refs.length; k++) this.values[k] = readQuantity(this.refs[k].elm, this.refs[k].quantity.value);
-    return this.fn(this.values);
-  }
+/** A new circuit's CircuitJS "Simulation Speed" (iteration count) and "Current Speed" (1–100), before its file sets them. */
+const DEFAULT_ITER_COUNT = 10;
+const DEFAULT_CURRENT_BAR = 50;
 
-  /** The expression with each quantity written by `name` (for display or for files). */
-  text(name: (elm: CircuitElm, label: string) => string): string {
-    const refs = refsOf(this.ast);
-    return printExpr(this.ast, (r) => { const x = this.refs[refs.findIndex((y) => y.label === r.label && y.part === r.part)]; return name(x.elm, x.quantity.label); });
-  }
-}
+/** A new scope's speed and its plots: voltage, current and the plot itself. */
+const DEFAULT_SCOPE_SPEED = 64;
+const DEFAULT_SCOPE_FLAGS = ScopeFlag.showVoltage | ScopeFlag.showCurrent | ScopeFlag.plots;
 
-/** Trace math: A − B (a differential probe between two scoped voltages), A + B, A × B, A ÷ B, ∫A dt, dA/dt. */
-export type MathOp = "sub" | "add" | "mul" | "div" | "int" | "der";
-export const MATH_OPS: MathOp[] = ["sub", "add", "mul", "div", "int", "der"];
+/** A parameter sweep: the runs it takes, the timesteps of all its runs together and the samples kept of each run. */
+const MAX_SWEEP_RUNS = 50;
+const MAX_SWEEP_STEPS = 5e6;
+const SWEEP_SAMPLES = 1000;
 
-/**
- * A trace computed from the scope's other traces each timestep (never from another math trace).
- * It sits after them in the scope, isn't a CircuitJS plot, and saves as NodeForge metadata.
- */
-export class MathTrace extends ScopeTrace {
-  private acc = 0;
-  private prevValue = NaN;
-  private prevT = NaN;
+/** A DC or AC sweep: the most points it takes. */
+const MAX_SWEEP_POINTS = 10000;
 
-  constructor(readonly op: MathOp, readonly a: ScopeTrace, readonly b: ScopeTrace | null) {
-    super(a.elm, -1);
-  }
+/** Silicon's usual junction limit (°C), where the schematic's heat glow turns fully red. */
+const TJ_LIMIT_C = 150;
 
-  override get unit(): string {
-    const ua = this.a.unit, ub = this.b?.unit ?? "";
-    switch (this.op) {
-      case "sub": case "add": return ua;
-      case "mul": return ua === "V" && ub === "A" || ua === "A" && ub === "V" ? "W" : `${ua}·${ub}`;
-      case "div": return ua === "V" && ub === "A" ? "Ω" : ua === ub ? "" : `${ua}/${ub}`;
-      case "int": return ua === "W" ? "J" : ua === "A" ? "C" : `${ua}·s`;
-      case "der": return `${ua}/s`;
-    }
-  }
+/** Room around the drawing that Fit leaves for labels, which grow when zoomed out (world units). */
+const FIT_MARGIN = 64;
 
-  override read(): number {
-    return NaN;
-  }
-
-  /** This timestep's value from its operands' (b: 0 for one-operand ops). */
-  compute(a: number, b: number, t: number): number {
-    let v: number;
-    switch (this.op) {
-      case "sub": v = a - b; break;
-      case "add": v = a + b; break;
-      case "mul": v = a * b; break;
-      case "div": v = b === 0 ? NaN : a / b; break;
-      case "int":
-        if (Number.isFinite(this.prevT) && t > this.prevT) this.acc += ((a + this.prevValue) / 2) * (t - this.prevT);
-        v = this.acc;
-        break;
-      case "der":
-        v = Number.isFinite(this.prevT) && t > this.prevT ? (a - this.prevValue) / (t - this.prevT) : 0;
-        break;
-    }
-    this.prevValue = a;
-    this.prevT = t;
-    return v;
-  }
-
-  /** Start over (an integral from zero). */
-  reset(): void {
-    this.acc = 0;
-    this.prevValue = this.prevT = NaN;
-  }
-}
-
-/**
- * Scopes drawn on the schematic (CircuitJS's undocked scopes, Undock / Dock). Off for now by the owner's choice: scopes
- * live in the scope panel only, and the ones a file places on the schematic open there. The tests turn it on.
- */
-export const SHEET_SCOPES = { on: false };
-
-/** Manual vertical scale for one unit: per division and the value at the middle. */
-export interface ScopeScale {
-  perDiv: number;
-  center: number;
-}
-
-/** A scope's view, as Zoom back restores it. */
-interface ScopeNavState {
-  live: boolean;
-  start: number;
-  span: number;
-  liveSpan?: number;
-  autoY: boolean;
-  scales: Map<string, ScopeScale>;
-  fftX: Range | null;
-  fftY: Range | null;
-  sweepX: Range | null;
-  sweepY: Map<string, Range>;
-  xyAuto: boolean;
-  xyManual: { x: ScopeScale; y: ScopeScale } | null;
-}
-
-export interface ScopeView {
-  live: boolean;
-  /** Left edge (circuit time) when not live. */
-  start: number;
-  /** Time across the plot when not live (0: one bucket per pixel). */
-  span: number;
-  /** Fit the vertical scale to the visible data; off: `scales` per unit. */
-  autoY: boolean;
-  /** The automatic scales last shown, per unit: kept while the data fits them (holdScale). */
-  autoHeld: Map<string, HeldScale>;
-  /** Explicit live-window duration (set by zooming or typing it; saved with the view), cleared by native time-scale changes. */
-  liveSpan?: number;
-  scales: Map<string, ScopeScale>;
-  /** A spectrum's frequency and magnitude ranges once navigated (null: automatic). */
-  fftX: Range | null;
-  fftY: Range | null;
-  /** A sweep result's ranges once navigated (null and none: fitted to the result). */
-  sweepX: Range | null;
-  sweepY: Map<string, Range>;
-  /**
-   * Measurement cursors (up to two, A then B): while live, times from the left edge of the plot
-   * (they stay put on screen, and on a triggered waveform); while navigating, circuit times.
-   */
-  cursors: number[];
-  trigger: ScopeTrigger;
-}
-
-/** An edge trigger: the live view starts where a trace last crossed a level. */
-export interface ScopeTrigger {
-  /** 0: off (the plot scrolls), 1: rising edge, −1: falling edge. */
-  edge: number;
-  /** Which trace (index into the scope's traces). */
-  trace: number;
-  /** The level; null: the middle of the trace's swing. */
-  level: number | null;
-}
-
-let nextScopeId = 1;
-
-/**
- * A DC sweep's result, which a scope shows instead of sampling: its traces' values against the
- * swept source's (x). Not saved with the circuit (it's a result: run the sweep again).
- */
-export interface SweepPlot {
-  /** The scope's header ("DC sweep of V1", "R1 stepped"). */
-  title: string;
-  /** What runs along x (the swept source's designator, or "time") and its unit. */
-  label: string;
-  unit: string;
-  x: number[];
-  /**
-   * The values along x: one series per trace in the scope's trace order, or with runs, one per trace
-   * and run (trace j, run k at j · runs + k); NaN where a point wasn't found.
-   */
-  series: number[][];
-  /** A parameter sweep's runs, by the value stepped ("4.7 kΩ"), or none (one run). */
-  runs?: string[];
-  /** Swept values whose operating point wasn't found. */
-  failed: number[];
-  /**
-   * An AC sweep's Bode plot: x is frequency (a log axis), `series` the magnitudes in dB and these
-   * the phases in degrees, one per trace.
-   */
-  phase?: number[][];
-  /** The same sweep again on the circuit as it is now, into the same scope (Run and Reset call it). */
-  rerun?: () => ScopeRuntime | string;
-}
-
-/** A live scope and its recording, traces, display settings, and navigation state. */
-export class ScopeRuntime {
-  /** A DC sweep's result (the scope shows it and doesn't sample), or null. */
-  sweep: SweepPlot | null = null;
-  /** X-Y points kept: a long trail ("xylong") draws them all, a short one the newest 4096. */
-  static readonly xyCapacity = 65536;
-  readonly id = nextScopeId++;
-  /** Every sample of the traces since the scope (re)started; null until the first sample. */
-  recording: Recording | null = null;
-  /** Recent (x, y) pairs for XY mode, one per timestep. */
-  readonly xy = new Float64Array(ScopeRuntime.xyCapacity * 2);
-  xyPtr = 0;
-  xyCount = 0;
-  /** X-Y auto scale: fit and center the figure gathered so far; off: the origin in the middle. */
-  xyAuto = true;
-  /** The range each X-Y axis has gathered (holdEnvelope), for its auto scale. */
-  xyEnvelope: { x?: Envelope; y?: Envelope } = {};
-  /** The X-Y scales with auto off: the origin centered when switched off, or where navigated. */
-  xyManual: { x: ScopeScale; y: ScopeScale } | null = null;
-  /**
-   * NodeForge's measurements switched on (beyond CircuitJS's flags) and its options, saved together
-   * (`nfme`): "cycles" (measure over whole cycles), the FFT window ("fftflattop", "fftrect"; else
-   * Hann), "harmonics", "logfreq", X-Y axes ("xyx2", "xyy0": trace indices) and "xylong" (a long trail).
-   */
-  measures = new Set<string>();
-
-  get fftWindow(): FFTWindow {
-    return this.measures.has("fftflattop") ? "flattop" : this.measures.has("fftrect") ? "rect" : "hann";
-  }
-
-  set fftWindow(w: FFTWindow) {
-    this.measures.delete("fftflattop");
-    this.measures.delete("fftrect");
-    if (w !== "hann") this.measures.add(w === "flattop" ? "fftflattop" : "fftrect");
-  }
-
-  setOption(key: string, on: boolean): void {
-    if (on) this.measures.add(key);
-    else this.measures.delete(key);
-  }
-
-  /** X-Y's traces: the chosen ones if still shown, else the first two shown. */
-  get xyTraces(): [ScopeTrace, ScopeTrace] | null {
-    const vis = this.visibleTraces;
-    const chosen = (axis: "x" | "y") => {
-      for (const k of this.measures) if (k.startsWith(`xy${axis}`)) { const t = this.traces[Number(k.slice(3))]; if (t && vis.includes(t)) return t; }
-      return undefined;
-    };
-    const x = chosen("x") ?? vis[0], y = chosen("y") ?? vis.find((t) => t !== x);
-    return x && y && x !== y ? [x, y] : null;
-  }
-
-  /** Plot this trace along X (or Y) on X-Y. */
-  setXYTrace(axis: "x" | "y", t: ScopeTrace): void {
-    for (const k of [...this.measures]) if (k.startsWith(`xy${axis}`)) this.measures.delete(k);
-    this.measures.add(`xy${axis}${this.traces.indexOf(t)}`);
-    this.clearXY();
-  }
-  /** Earlier views, for Zoom back (session only). */
-  private navHistory: ScopeNavState[] = [];
-  private navPushedAt = 0;
-  readonly view: ScopeView = { live: true, start: 0, span: 0, autoY: true, autoHeld: new Map(), scales: new Map(), fftX: null, fftY: null, sweepX: null, sweepY: new Map(), cursors: [], trigger: { edge: 0, trace: 0, level: null } };
-  private sampleValues = new Float64Array(0);
-  readonly audio: AudioCapture;
-
-  /**
-   * The column the scope sits in (CircuitJS's position): scopes sharing a column are stacked, one
-   * above the other.
-   */
-  position = 0;
-
-  /** The time scale it started with (what Space goes back to), kept in step with the time step. */
-  homeSpeed: number;
-
-  constructor(public speed: number, readonly traces: ScopeTrace[], public flags: number) {
-    this.homeSpeed = speed;
-    this.audio = new AudioCapture();
-  }
-
-  has(flag: number): boolean {
-    return (this.flags & flag) !== 0;
-  }
-
-  /** Add a part's trace before the math traces (they stay last). */
-  addTrace(t: ScopeTrace): void {
-    this.clearXYChoice();
-    const i = this.traces.findIndex((x) => x instanceof MathTrace);
-    if (i < 0 || t instanceof MathTrace) this.traces.push(t);
-    else this.traces.splice(i, 0, t);
-  }
-
-  /**
-   * The view as saved with the circuit (only what isn't automatic: manual scales, the time per
-   * division set by zooming, a spectrum's ranges, X-Y's manual axes), or undefined.
-   */
-  encodeView(): string | undefined {
-    const v = this.view, o: Record<string, unknown> = {};
-    if (!v.autoY && v.scales.size) o.s = Object.fromEntries([...v.scales].map(([u, sc]) => [u, [sc.perDiv, sc.center]]));
-    if (v.liveSpan !== undefined) o.l = v.liveSpan;
-    if (v.fftX) o.fx = [v.fftX.lo, v.fftX.hi];
-    if (v.fftY) o.fy = [v.fftY.lo, v.fftY.hi];
-    if (!this.xyAuto && this.xyManual) o.xy = [[this.xyManual.x.perDiv, this.xyManual.x.center], [this.xyManual.y.perDiv, this.xyManual.y.center]];
-    return Object.keys(o).length ? JSON.stringify(o) : undefined;
-  }
-
-  /** Restore a saved view (anything malformed is left automatic). */
-  decodeView(text: string): void {
-    let o: Record<string, unknown>;
-    try { o = JSON.parse(text); } catch { return; }
-    const num = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
-    const pair = (x: unknown): [number, number] | null => Array.isArray(x) && x.length === 2 && num(x[0]) && num(x[1]) ? [x[0], x[1]] : null;
-    const range = (x: unknown) => { const p = pair(x); return p && p[1] > p[0] ? { lo: p[0], hi: p[1] } : null; };
-    const v = this.view;
-    if (o.s && typeof o.s === "object") {
-      for (const [u, x] of Object.entries(o.s as Record<string, unknown>)) {
-        const p = pair(x);
-        if (p && p[0] > 0) v.scales.set(u, { perDiv: p[0], center: p[1] });
-      }
-      if (v.scales.size) v.autoY = false;
-    }
-    if (num(o.l) && o.l > 0) v.liveSpan = o.l;
-    v.fftX = range(o.fx);
-    v.fftY = range(o.fy);
-    const xy = Array.isArray(o.xy) && o.xy.length === 2 ? [pair(o.xy[0]), pair(o.xy[1])] : null;
-    if (xy?.[0] && xy[1] && xy[0][0] > 0 && xy[1][0] > 0) {
-      this.xyManual = { x: { perDiv: xy[0][0], center: xy[0][1] }, y: { perDiv: xy[1][0], center: xy[1][1] } };
-      this.xyAuto = false;
-    }
-  }
-
-  /** Forget the chosen X-Y traces (their indices change when traces come and go). */
-  clearXYChoice(): void {
-    for (const k of [...this.measures]) if (/^xy[xy]\d/.test(k)) this.measures.delete(k);
-  }
-
-  /** Drop math traces whose operands are gone. */
-  pruneMath(): void {
-    const kept = this.traces.filter((t) => !(t instanceof MathTrace) || (this.traces.includes(t.a) && (!t.b || this.traces.includes(t.b))));
-    if (kept.length !== this.traces.length) this.traces.splice(0, this.traces.length, ...kept);
-  }
-
-  /** A trace's value at the last timestep recorded. */
-  latest(t: ScopeTrace): number {
-    const j = this.traces.indexOf(t);
-    return j >= 0 && j < this.sampleValues.length ? this.sampleValues[j] : NaN;
-  }
-
-  toggle(flag: number): void {
-    this.flags ^= flag;
-  }
-
-  /** Traces shown, after the Show Voltage / Show Current switches. */
-  get visibleTraces(): ScopeTrace[] {
-    return this.traces.filter((t) =>
-      t.value === ScopeValue.voltage ? this.has(ScopeFlag.showVoltage) : t.value === ScopeValue.current ? this.has(ScopeFlag.showCurrent) : true,
-    );
-  }
-
-  /** XY mode needs two traces: the first is X, the second Y. */
-  get isXY(): boolean {
-    return this.has(ScopeFlag.plotXY) && this.visibleTraces.length >= 2;
-  }
-
-  /** When the recording started (time axis origin while it fills the first screen). */
-  get startedAt(): number {
-    return this.recording?.start ?? 0;
-  }
-
-  /** Back to the live view; cursors placed while navigating (at circuit times) go. */
-  goLive(): void {
-    if (!this.view.live) this.view.cursors = [];
-    this.view.live = true;
-  }
-
-  /** Remember the view before navigating, for Zoom back (a burst of wheel steps counts once). */
-  pushNav(burst = false): void {
-    const now = performance.now();
-    if (burst && now - this.navPushedAt < 600 && this.navHistory.length) { this.navPushedAt = now; return; }
-    this.navPushedAt = burst ? now : 0;
-    const v = this.view;
-    this.navHistory.push({
-      live: v.live, start: v.start, span: v.span, liveSpan: v.liveSpan, autoY: v.autoY,
-      scales: new Map([...v.scales].map(([u, sc]) => [u, { ...sc }])),
-      fftX: v.fftX && { ...v.fftX }, fftY: v.fftY && { ...v.fftY },
-      sweepX: v.sweepX && { ...v.sweepX }, sweepY: new Map(v.sweepY),
-      xyAuto: this.xyAuto, xyManual: this.xyManual && { x: { ...this.xyManual.x }, y: { ...this.xyManual.y } },
-    });
-    if (this.navHistory.length > 50) this.navHistory.shift();
-  }
-
-  get canNavBack(): boolean {
-    return this.navHistory.length > 0;
-  }
-
-  /** Back to the view before the last navigation. */
-  navBack(): void {
-    const s = this.navHistory.pop();
-    if (!s) return;
-    const v = this.view;
-    Object.assign(v, { live: s.live, start: s.start, span: s.span, liveSpan: s.liveSpan, autoY: s.autoY, fftX: s.fftX, fftY: s.fftY, sweepX: s.sweepX, sweepY: s.sweepY });
-    v.scales = s.scales;
-    this.xyAuto = s.xyAuto;
-    this.xyManual = s.xyManual;
-    this.navPushedAt = 0;
-  }
-
-  /**
-   * Fit (Space or a double-click, as on the schematic): live at its own time per division, every
-   * axis automatic (a spectrum's full range, X-Y fitted). Zoom back undoes it.
-   */
-  resetView(t: number): void {
-    this.pushNav();
-    this.setSpeed(this.homeSpeed, t);
-    this.view.autoY = true;
-    this.view.scales.clear();
-    this.view.autoHeld.clear();
-    this.view.fftX = this.view.fftY = null;
-    this.view.sweepX = null;
-    this.view.sweepY = new Map();
-    this.xyAuto = true;
-  }
-
-  /** Start over: the recording is discarded (memory and temporary files). */
-  reset(): void {
-    this.recording?.dispose();
-    this.recording = null;
-    this.audio.reset();
-    for (const t of this.traces) if (t instanceof MathTrace) t.reset();
-    this.clearXY();
-    this.view.autoHeld.clear();
-    this.goLive();
-  }
-
-  /** Circuit time per pixel at the scope's own time scale. */
-  bucketTime(sim: Simulator): number {
-    return sim.maxTimeStep * this.speed;
-  }
-
-  /**
-   * Circuit time per sample the scope was set to, kept while the time step changes (CircuitJS
-   * counts a scope's time scale in timesteps; NodeForge keeps it in seconds). Null until the time
-   * step first changes.
-   */
-  private sampleTime: number | null = null;
-
-  /** Change the time scale (the recording stays: only the default view changes). */
-  setSpeed(speed: number, _t: number): void {
-    this.speed = Math.max(1, Math.min(1 << 20, Math.round(speed)));
-    this.sampleTime = null;
-    this.view.liveSpan = undefined;
-    this.goLive();
-  }
-
-  /** The time step changed: keep the same time per division (as near as whole timesteps allow). */
-  retime(oldStep: number, newStep: number, t: number): void {
-    const sampleTime = this.sampleTime ?? this.speed * oldStep;
-    this.homeSpeed = Math.max(1, Math.round((this.homeSpeed * oldStep) / newStep));
-    this.setSpeed(sampleTime / newStep, t);
-    this.sampleTime = sampleTime;
-  }
-
-  /** Start the X-Y plot over, its scale with it. */
-  clearXY(): void {
-    this.xyPtr = this.xyCount = 0;
-    this.xyEnvelope = {};
-  }
-
-  /** Record the traces' values after a timestep. */
-  sample(sim: Simulator): void {
-    if (this.sweep) return;
-    const n = this.traces.length;
-    if (this.sampleValues.length !== n) this.sampleValues = new Float64Array(n);
-    for (let j = 0; j < n; j++) {
-      const t = this.traces[j];
-      if (t instanceof MathTrace) {
-        const v = this.sampleValues, ia = this.traces.indexOf(t.a), ib = t.b ? this.traces.indexOf(t.b) : -1;
-        v[j] = t.compute(v[ia] ?? NaN, ib >= 0 ? v[ib] : 0, sim.t);
-      } else this.sampleValues[j] = t.read();
-    }
-    // a new recording when there's none, the traces changed, or the resolution (max step) did;
-    // it starts where this step began (0 after a reset)
-    const r = this.recording;
-    if (!r || r.traces !== n || r.cell !== sim.maxTimeStep || sim.t < r.end) {
-      r?.dispose();
-      this.recording = new Recording(n, Math.max(0, sim.t - sim.timeStep), sim.maxTimeStep);
-    }
-    this.recording!.add(sim.t, this.sampleValues);
-    this.audio.add(sim.t, this.sampleValues);
-    if (this.has(ScopeFlag.plotXY)) {
-      const axes = this.xyTraces;
-      if (axes) {
-        this.xy[this.xyPtr * 2] = this.latest(axes[0]);
-        this.xy[this.xyPtr * 2 + 1] = this.latest(axes[1]);
-        this.xyPtr = (this.xyPtr + 1) % ScopeRuntime.xyCapacity;
-        this.xyCount = Math.min(this.xyCount + 1, ScopeRuntime.xyCapacity);
-      }
-    }
-  }
-}
+// =====================================================================================================================
+// MODEL STATE AND LOADING                                                                           @anchor model.state
+// Sliders, undo snapshots and the model: loading, restarting and SPICE models (scopes are scope-runtime.ts).
+// =====================================================================================================================
 
 /** A slider from the circuit file, bound to an element (indices change as the circuit is edited). */
 export interface Slider {
@@ -557,11 +99,6 @@ export interface Snapshot {
   triggers?: ScopeRuntime["view"]["trigger"][];
 }
 
-/** Simulation speed range, as circuit time per real second: 10⁻⁸ to 100 × real time. */
-export const MAX_SPEED_RATIO = 100;
-export const MIN_SPEED_RATIO = 1e-8;
-const DEFAULT_SCOPE_FLAGS = ScopeFlag.showVoltage | ScopeFlag.showCurrent | ScopeFlag.plots;
-
 /** Owns one circuit and its simulator, and advances it in step with the display. */
 export class SimulationModel {
   circuit!: Circuit;
@@ -571,9 +108,9 @@ export class SimulationModel {
   /** Circuits open paused; Run (or ⌘↩) starts them. */
   running = false;
   /** CircuitJS "Simulation Speed" (iteration count). */
-  iterCount = 10;
+  iterCount = DEFAULT_ITER_COUNT;
   /** CircuitJS "Current Speed" slider (1–100); kept for the file, the dots scale themselves. */
-  currentBar = 50;
+  currentBar = DEFAULT_CURRENT_BAR;
   /** The speed the circuit was loaded with (what the speed dial's double-click returns to). */
   fileSpeedRatio = 0;
   /** Circuit time per real second actually reached lately (null until measured, or while paused). */
@@ -689,10 +226,12 @@ export class SimulationModel {
     return elms.length > 0;
   }
 
+  /** The circuit's element at a file index, or null. */
   element(index: number): CircuitElm | null {
     return this.circuit.elements[index] ?? null;
   }
 
+  /** The Reset button: time and the elements' state start over. */
   reset(): void {
     this.restart(true);
   }
@@ -712,7 +251,6 @@ export class SimulationModel {
     this.currentFlow.reset();
     for (const s of this.allScopes) s.reset();
   }
-
 
   /**
    * Set a part's SPICE model by name and refresh the circuit. Returns the same part.
@@ -866,6 +404,12 @@ export class SimulationModel {
     return c;
   }
 
+  // ===================================================================================================================
+  // FILE, UNDO AND RUN CLOCK                                                                   @anchor model.file-clock
+  // Writing the circuit back to a file, undo snapshots, and advancing the simulation with the display: tolerances,
+  // temperature, speed and the solver.
+  // ===================================================================================================================
+
   /** The circuit in a file format: `preferred` unless that would lose something. */
   serialize(preferred: CircuitFormat): { text: string; format: CircuitFormat } {
     const c = this.syncCircuit();
@@ -873,6 +417,7 @@ export class SimulationModel {
     return { text: writeCircuit(c, format), format };
   }
 
+  /** A copy of the circuit to undo to. */
   snapshot(): Snapshot {
     // (an .nfg circuit is kept as XML here: the same content, and snapshots are taken on every edit)
     const { text } = this.serialize(this.circuit.format === "nfg" ? "xml" : this.circuit.format);
@@ -913,13 +458,13 @@ export class SimulationModel {
 
   /**
    * Run as many timesteps as are due since the previous frame (CirSim's steprate logic),
-   * limited to ~25 ms of computation per frame. `now` is in seconds.
+   * limited to FRAME_BUDGET_MS of computation per frame. `now` is in seconds.
    */
   advance(now: number): void {
     const last = this.lastFrame;
     this.lastFrame = now;
     if (last === null) return;
-    const dt = Math.min(now - last, 0.1);
+    const dt = Math.min(now - last, MAX_FRAME_S);
     if (!this.running || dt <= 0) {
       this.achievedRatio = null;
       this.rateWindow = { wall: 0, sim: 0 };
@@ -928,11 +473,11 @@ export class SimulationModel {
     const t0 = this.sim.t;
 
     // timeStepCount increments per second of wall-clock time
-    const steprate = 160 * this.iterCount;
-    this.stepDebt = Math.min(this.stepDebt + steprate * dt, steprate * 0.1 + 1);
+    const steprate = STEPS_PER_ITERATION * this.iterCount;
+    this.stepDebt = Math.min(this.stepDebt + steprate * dt, steprate * MAX_FRAME_S + 1);
     if (this.stepDebt >= 1 || this.sim.analyzeFlag) {
       const due = Math.max(1, Math.floor(this.stepDebt));
-      const deadline = performance.now() + 25;
+      const deadline = performance.now() + FRAME_BUDGET_MS;
       const start = this.sim.timeStepCount;
       this.simulate(() => this.sim.update((done) => done >= due || performance.now() >= deadline));
       this.stepDebt = Math.max(0, this.stepDebt - (this.sim.timeStepCount - start));
@@ -946,12 +491,12 @@ export class SimulationModel {
     if (settings.showCurrent && this.running) this.currentFlow.advance(this.circuit.simulatedElements, dt, settings.dotSpeed, !settings.conventionalCurrent);
   }
 
-  /** Average the speed reached over about a second. */
+  /** Average the speed reached over RATE_WINDOW_S of wall-clock time. */
   private measureRate(wall: number, sim: number): void {
     const w = this.rateWindow;
     w.wall += wall;
     w.sim += sim;
-    if (w.wall >= 0.5) {
+    if (w.wall >= RATE_WINDOW_S) {
       this.achievedRatio = w.sim / w.wall;
       this.rateWindow = { wall: 0, sim: 0 };
     }
@@ -988,7 +533,7 @@ export class SimulationModel {
   /** The circuit's temperature (°C) for its SPICE devices; they're rebuilt for it at the next step. */
   setTemperature(celsius: number): void {
     this.circuit.options.temperature = celsius;
-    this.sim.temperature = celsius + 273.15;
+    this.sim.temperature = celsius + ZERO_CELSIUS_K;
     this.sim.analyzeFlag = true;
   }
 
@@ -1010,16 +555,15 @@ export class SimulationModel {
     this.sim.analyzeFlag = true;
   }
 
-
   /**
    * Simulation speed as circuit time per real second (1 = real time). CircuitJS stores an
    * iteration count instead (160 × count timesteps per second), which files keep.
    */
   get speedRatio(): number {
-    return 160 * this.iterCount * this.sim.maxTimeStep;
+    return STEPS_PER_ITERATION * this.iterCount * this.sim.maxTimeStep;
   }
   set speedRatio(r: number) {
-    this.iterCount = Math.min(MAX_SPEED_RATIO, Math.max(MIN_SPEED_RATIO, r)) / (160 * this.sim.maxTimeStep);
+    this.iterCount = Math.min(MAX_SPEED_RATIO, Math.max(MIN_SPEED_RATIO, r)) / (STEPS_PER_ITERATION * this.sim.maxTimeStep);
   }
 
   /** The solver from the app settings: NodeForge's (error-controlled steps) or CircuitJS's fixed steps. */
@@ -1071,6 +615,12 @@ export class SimulationModel {
     }
     return best;
   }
+
+  // ===================================================================================================================
+  // SCOPES ON THE MODEL                                                                            @anchor model.scopes
+  // The scope panel's and the sheet's scopes: read from their stored definitions, docked and undocked, placed, stacked
+  // and given traces (scopes themselves are scope-runtime.ts).
+  // ===================================================================================================================
 
   /** Scopes drawn on the sheet (CircuitJS's undocked scopes), by their element. */
   sheetScopes = new Map<ScopeElm, ScopeRuntime>();
@@ -1170,10 +720,16 @@ export class SimulationModel {
     this.circuit.elements = this.circuit.elements.filter((e) => e !== elm);
     if (!s) return;
     this.sheetScopes.delete(elm);
-    s.position = this.scopes.length ? Math.max(...this.scopes.map((x) => x.position)) + 1 : 0;
+    s.position = this.nextColumn();
     this.scopes.push(s);
   }
 
+  /** The column after the scope panel's last one (0 when it's empty). */
+  private nextColumn(): number {
+    return this.scopes.length ? Math.max(...this.scopes.map((x) => x.position)) + 1 : 0;
+  }
+
+  /** A scope from its stored definition, added to the scope panel (none when nothing of it is left). */
   private addScopeFromSpec(spec: ScopeSpec): void {
     const s = this.scopeFromSpec(spec);
     if (!s) return;
@@ -1184,8 +740,8 @@ export class SimulationModel {
   /** "View in Scope": voltage and current of one element, in a column of its own. */
   addScope(elm: CircuitElm): ScopeRuntime | null {
     if (elm instanceof PlaceholderElm) return null;
-    const s = new ScopeRuntime(64, defaultQuantities(elm).map((v) => new ScopeTrace(elm, v)), DEFAULT_SCOPE_FLAGS);
-    s.position = this.scopes.length ? Math.max(...this.scopes.map((x) => x.position)) + 1 : 0;
+    const s = new ScopeRuntime(DEFAULT_SCOPE_SPEED, defaultQuantities(elm).map((v) => new ScopeTrace(elm, v)), DEFAULT_SCOPE_FLAGS);
+    s.position = this.nextColumn();
     this.scopes.push(s);
     return s;
   }
@@ -1200,6 +756,7 @@ export class SimulationModel {
     this.scopes = this.scopes.map((s, i) => [s, i] as const).sort((a, b) => a[0].position - b[0].position || a[1] - b[1]).map(([s]) => s);
   }
 
+  /** Drop a scope on another's edge in the scope panel; false when it doesn't move. */
   moveScope(source: ScopeRuntime, target: ScopeRuntime, edge: ScopeDropEdge): boolean {
     const next = moveScope(this.scopes, source, target, edge);
     if (!next) return false;
@@ -1298,6 +855,11 @@ export class SimulationModel {
     return new ExprTrace(ast, refs);
   }
 
+  // ===================================================================================================================
+  // SWEEPS                                                                                         @anchor model.sweeps
+  // DC, parameter and AC sweeps, each run on a copy of the circuit and shown in a scope, and run again after edits.
+  // ===================================================================================================================
+
   /**
    * A DC sweep (SPICE's .dc): the source's DC value stepped from start to stop, the operating point
    * found at each (each from the last), on a copy of the circuit (the running one is left as it is),
@@ -1308,20 +870,12 @@ export class SimulationModel {
     if (gone) return gone;
     if (!(source instanceof VoltageElm || source instanceof CurrentElm)) return "only a voltage source, rail or current source can be swept";
     const n = Math.round((stop - start) / step);
-    if (!(n >= 1) || n > 10000) return "start, stop and step don't make a sweep of 1 to 10000 steps";
+    if (!(n >= 1) || n > MAX_SWEEP_POINTS) return "start, stop and step don't make a sweep of 1 to 10000 steps";
     const parts = traces.filter((t) => !(t instanceof ExprTrace) && !(t instanceof MathTrace));
     if (!parts.length) return "nothing to plot";
-    // the copy: the circuit as saved, read back (its parts in the same order)
-    const copy = Circuit.parse(writeCircuit(this.syncCircuit(), "xml"));
-    const at = (e: CircuitElm) => copy.elements[this.circuit.elements.indexOf(e)];
+    const { copy, at } = this.sweepCopy();
     const src = at(source);
-    const sim = new Simulator();
-    sim.accurate = true;
-    sim.relTol = this.sim.relTol;
-    sim.maxTimeStep = sim.timeStep = copy.options.maxTimeStep;
-    sim.useCircuitOptions(copy.options);
-    sim.setElements(copy.simulatedElements);
-    sim.resetTime();
+    const sim = this.sweepSimulator(copy);
     const x = Array.from({ length: n + 1 }, (_, i) => start + i * step);
     const series = parts.map(() => [] as number[]);
     const found = new Set<number>();
@@ -1354,15 +908,14 @@ export class SimulationModel {
     if (gone) return gone;
     const parts = traces.filter((t) => !(t instanceof ExprTrace) && !(t instanceof MathTrace));
     if (!parts.length) return "nothing to plot";
-    if (!values.length || values.length > 50) return "give 1 to 50 values";
+    if (!values.length || values.length > MAX_SWEEP_RUNS) return "give 1 to 50 values";
     const steps = seconds / this.circuit.options.maxTimeStep;
-    if (!(seconds > 0) || steps * values.length > 5e6) return `${values.length} runs of ${Math.round(steps)} steps each are too many (at most 5 000 000 steps in all)`;
-    const grid = Array.from({ length: 1001 }, (_, i) => (i * seconds) / 1000);
+    if (!(seconds > 0) || steps * values.length > MAX_SWEEP_STEPS) return `${values.length} runs of ${Math.round(steps)} steps each are too many (at most 5 000 000 steps in all)`;
+    const grid = Array.from({ length: SWEEP_SAMPLES + 1 }, (_, i) => (i * seconds) / SWEEP_SAMPLES);
     const series: number[][] = parts.flatMap(() => values.map(() => [] as number[]));
     const failed: number[] = [];
     values.forEach((v, k) => {
-      const copy = Circuit.parse(writeCircuit(this.syncCircuit(), "xml"));
-      const at = (e: CircuitElm) => copy.elements[this.circuit.elements.indexOf(e)];
+      const { copy, at } = this.sweepCopy();
       apply(at(part), v);
       const sim = new Simulator();
       sim.accurate = this.sim.accurate;
@@ -1410,21 +963,14 @@ export class SimulationModel {
     if (!(source instanceof VoltageElm || source instanceof CurrentElm)) return "only a voltage source, rail or current source can drive it";
     const decades = Math.log10(fStop / fStart);
     const n = Math.round(decades * perDecade);
-    if (!(fStart > 0) || !(n >= 1) || n > 10000) return "the frequencies and points per decade don't make a sweep of 1 to 10000 steps";
+    if (!(fStart > 0) || !(n >= 1) || n > MAX_SWEEP_POINTS) return "the frequencies and points per decade don't make a sweep of 1 to 10000 steps";
     const parts = traces.filter((t) => !(t instanceof ExprTrace) && !(t instanceof MathTrace));
     if (!parts.length) return "nothing to plot";
     const notV = parts.find((t) => t.unit !== "V");
     if (notV) return `only voltages can be plotted (${this.designator(notV.elm) ?? this.kindName(notV.elm)}: ${notV.unit})`;
-    const copy = Circuit.parse(writeCircuit(this.syncCircuit(), "xml"));
-    const at = (e: CircuitElm) => copy.elements[this.circuit.elements.indexOf(e)];
+    const { copy, at } = this.sweepCopy();
     const src = at(source);
-    const sim = new Simulator();
-    sim.accurate = true;
-    sim.relTol = this.sim.relTol;
-    sim.maxTimeStep = sim.timeStep = copy.options.maxTimeStep;
-    sim.useCircuitOptions(copy.options);
-    sim.setElements(copy.simulatedElements);
-    sim.resetTime();
+    const sim = this.sweepSimulator(copy);
     const x = Array.from({ length: n + 1 }, (_, i) => fStart * 10 ** (i / perDecade));
     // the unit excitation: 1 V on the voltage source's row, or 1 A through the current source
     const result = sim.acAnalysis(x, (m, rhs) => {
@@ -1468,6 +1014,24 @@ export class SimulationModel {
     return s;
   }
 
+  /** The copy a sweep runs on: the circuit as saved, read back (its parts in the same order), and a part's twin in it. */
+  private sweepCopy(): { copy: Circuit; at: (e: CircuitElm) => CircuitElm } {
+    const copy = Circuit.parse(writeCircuit(this.syncCircuit(), "xml"));
+    return { copy, at: (e) => copy.elements[this.circuit.elements.indexOf(e)] };
+  }
+
+  /** An accurate simulator of a sweep's copy at its largest time step, for operating points (DC and AC sweeps). */
+  private sweepSimulator(copy: Circuit): Simulator {
+    const sim = new Simulator();
+    sim.accurate = true;
+    sim.relTol = this.sim.relTol;
+    sim.maxTimeStep = sim.timeStep = copy.options.maxTimeStep;
+    sim.useCircuitOptions(copy.options);
+    sim.setElements(copy.simulatedElements);
+    sim.resetTime();
+    return sim;
+  }
+
   /** Why a sweep can't run again: a part it sweeps or plots has been deleted (null if none). */
   private sweepPartsGone(swept: CircuitElm[], traces: ScopeTrace[]): string | null {
     const gone = [...swept, ...traces.map((t) => t.elm)].find((e) => !this.circuit.elements.includes(e));
@@ -1488,11 +1052,16 @@ export class SimulationModel {
     return reasons;
   }
 
+  // ===================================================================================================================
+  // PLOT SCOPES, TRACE EDITS AND SLIDERS                                                      @anchor model.plot-scopes
+  // New plot scopes, adding and removing traces and scopes, Combine and Separate All, and the sliders.
+  // ===================================================================================================================
+
   /** A new scope of these traces as a time plot, X-Y (the first along X) or a spectrum. */
   addPlotScope(traces: ScopeTrace[], plot: "time" | "xy" | "fft"): ScopeRuntime {
     const flags = DEFAULT_SCOPE_FLAGS | (plot === "xy" ? ScopeFlag.plotXY : plot === "fft" ? ScopeFlag.fft : 0);
-    const s = new ScopeRuntime(64, traces, flags);
-    s.position = this.scopes.length ? Math.max(...this.scopes.map((x) => x.position)) + 1 : 0;
+    const s = new ScopeRuntime(DEFAULT_SCOPE_SPEED, traces, flags);
+    s.position = this.nextColumn();
     this.scopes.push(s);
     return s;
   }
@@ -1505,6 +1074,7 @@ export class SimulationModel {
     return t;
   }
 
+  /** Take a trace out of a scope; a scope left without a part trace goes. */
   removeTrace(scope: ScopeRuntime, t: ScopeTrace): void {
     scope.clearXYChoice();
     scope.traces.splice(0, scope.traces.length, ...scope.traces.filter((x) => x !== t));
@@ -1512,6 +1082,8 @@ export class SimulationModel {
     if (!scope.traces.some((x) => !(x instanceof MathTrace))) this.removeScope(scope.id);
     scope.reset();
   }
+
+  /** Remove a scope, from the panel or the sheet (its element too). */
   removeScope(id: number): void {
     for (const [elm, s] of this.sheetScopes) {
       if (s.id !== id) continue;
@@ -1559,7 +1131,7 @@ export class SimulationModel {
     this.scopes = out;
   }
 
-
+  /** Move a slider: its part's value, and those of the sliders that follow it. */
   setSlider(s: Slider, position: number): void {
     s.position = position;
     setEditValue(s.elm, s.adj.editItem, adjustableValue(s.adj, position));
@@ -1575,13 +1147,19 @@ export class SimulationModel {
     this.labelLayout = null;
   }
 
+  /** A slider's value as shown beside it, e.g. "4.7 kΩ". */
   sliderValueText(s: Slider): string {
     const item = editItem(s.elm, s.adj.editItem);
     if (!item) return "–";
     return si(item.value, unitForEditName(item.name), true);
   }
 
+  // ===================================================================================================================
+  // DESIGNATORS, TOPOLOGY AND HIT TESTING                                                        @anchor model.topology
+  // Designators for new parts, junctions and open pins, node voltages at a point, and the parts under the pointer.
+  // ===================================================================================================================
 
+  /** Designators for parts without one: the lowest free number of each kind. */
   private assignDesignators(): void {
     // a new part takes the lowest free number of its kind (deleting R2 frees it); named parts keep theirs
     const used = new Map<string, Set<number>>();
@@ -1610,6 +1188,7 @@ export class SimulationModel {
     this.labelLayout = null;
   }
 
+  /** Junctions (three or more terminals), open pins (one) and the part at each terminal point. */
   private analyzeTopology(): void {
     const count = new Map<string, { p: GridPoint; n: number }>();
     this.terminalAt = new Map();
@@ -1640,7 +1219,6 @@ export class SimulationModel {
     const k = pointKey(p);
     return this.circuit.elements.some((e) => e !== except && Array.from({ length: e.getPostCount() }, (_, i) => pointKey(e.getPost(i))).includes(k));
   }
-
 
   /** The nearest drawn part or wire; `body` gives a part's distance from its drawn symbol. A box interior is a fallback when nothing is nearby. */
   elementAt(px: number, py: number, tolerance: number, body?: (ce: CircuitElm, px: number, py: number) => number): CircuitElm | null {
@@ -1680,6 +1258,12 @@ export class SimulationModel {
     if (e) this.selection.add(e);
   }
 
+  // ===================================================================================================================
+  // PART DESCRIPTIONS                                                                        @anchor model.descriptions
+  // What a part is called and shows: designator, value label, kind, scope caption, model issues and the info box.
+  // ===================================================================================================================
+
+  /** A part's designator (R1, Q2), or null for a part without one. */
   designator(ce: CircuitElm): string | null {
     return this.designators.get(ce) ?? null;
   }
@@ -1730,6 +1314,7 @@ export class SimulationModel {
     return null;
   }
 
+  /** What kind of part it is, in words, e.g. "n-MOSFET (2N7000)". */
   kindName(ce: CircuitElm): string {
     if (ce instanceof WireElm) return "wire";
     if (ce instanceof GroundElm) return "ground";
@@ -1832,8 +1417,7 @@ export class SimulationModel {
   /** A self-heated part's junction temperature in the app's unit, e.g. "Tj = 63.2 °C". */
   private temperatureLines(ce: CircuitElm): string[] {
     const tj = junctionTemperature(ce);
-    // (over 150 °C, silicon's usual limit, where the schematic's heat glow turns fully red)
-    return tj === null ? [] : [`Tj = ${formatTemperature(tj, 4)}${tj > 150 ? ` (over ${formatTemperature(150, 3)})` : ""}`];
+    return tj === null ? [] : [`Tj = ${formatTemperature(tj, 4)}${tj > TJ_LIMIT_C ? ` (over ${formatTemperature(TJ_LIMIT_C, 3)})` : ""}`];
   }
 
   /** A part's actual values under tolerance, e.g. "actual R = 1.007 kΩ (+0.7%)". */
@@ -1874,6 +1458,10 @@ export class SimulationModel {
     return lines;
   }
 
+  // ===================================================================================================================
+  // SELECTION AND BOUNDS                                                                           @anchor model.bounds
+  // Switch toggling and the drawing's bounds for Fit: what the model gives the view.
+  // ===================================================================================================================
 
   /** Toggle a switch. Returns true if `ce` was one. */
   toggle(ce: CircuitElm | null): boolean {
@@ -1898,10 +1486,14 @@ export class SimulationModel {
       const x1 = Math.max(b.x + b.width, ce.point1.x, ce.point2.x, p.x + p.width), y1 = Math.max(b.y + b.height, ce.point1.y, ce.point2.y, p.y + p.height);
       return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
     });
-    // room for labels, which grow when zoomed out
-    return r && { x: r.x - 64, y: r.y - 64, width: r.width + 128, height: r.height + 128 };
+    return r && { x: r.x - FIT_MARGIN, y: r.y - FIT_MARGIN, width: r.width + 2 * FIT_MARGIN, height: r.height + 2 * FIT_MARGIN };
   }
 }
+
+// =====================================================================================================================
+// MODULE HELPERS                                                                                  @anchor model.helpers
+// Names and designator prefixes, a part's box, edit units and probe readings (pointer distances are part-distance.ts).
+// =====================================================================================================================
 
 /** A name for a new custom model, unique enough across circuits ("custom_k3f9q2"). */
 function newCustomName(): string {
@@ -1931,6 +1523,7 @@ function readableName(ce: CircuitElm): string {
   return n.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
 }
 
+/** The designator letters for a part's kind (R, C, Q, U…), or null for a part that takes none. */
 export function designatorPrefix(ce: CircuitElm): string | null {
   if (ce instanceof WireElm || ce instanceof GroundElm || ce instanceof RailElm) return null;
   if (ce instanceof TestPointElm || ce instanceof StopTriggerElm || ce instanceof DataRecorderElm) return null;
@@ -1983,81 +1576,6 @@ export function designatorPrefix(ce: CircuitElm): string | null {
   return "U";
 }
 
-function distanceToElement(px: number, py: number, ce: CircuitElm): number {
-  if (isTransformer(ce)) return distanceToTransformer(px, py, ce);
-  let distance = distanceToSegment(px, py, ce.point1, ce.point2);
-  if (ce.getPostCount() > 2) {
-    for (let i = 0; i < ce.getPostCount(); i++)
-      distance = Math.min(distance, Math.hypot(px - ce.getPost(i).x, py - ce.getPost(i).y));
-  }
-  if (ce instanceof WireElm) return distance;
-  // the whole drawn body takes the pointer, not only its centre line
-  const body = bodyBox(ce);
-  if (body) distance = Math.min(distance, distanceToBox(px, py, { x: body.x, y: body.y, width: body.w, height: body.h }));
-  else if (ce.getPostCount() === 2 && ce.lead1 && ce.lead2)
-    distance = Math.min(distance, Math.max(0, distanceToSegment(px, py, ce.lead1, ce.lead2) - bodyHalfWidth(ce)));
-  return distance;
-}
-
-/** How far an inline part's body reaches either side of its line, in grid units. */
-function bodyHalfWidth(ce: CircuitElm): number {
-  if (ce instanceof RailElm) return 0;
-  if (ce instanceof VoltageElm) return 16;
-  if (ce instanceof CurrentElm || ce instanceof CapacitorElm) return 12;
-  return 8;
-}
-
-function distanceToTransformer(px: number, py: number, ce: TransformerPart): number {
-  const drawn = windingPoints(ce);
-  let distance = Infinity;
-  for (let i = 0; i < Math.min(ce.getPostCount(), drawn.length); i++)
-    distance = Math.min(distance, distanceToSegment(px, py, ce.getPost(i), drawn[i]));
-  const coils = ce instanceof CustomTransformerElm
-    ? Array.from({ length: ce.coilCount }, (_, i) => [ce.coilNodes[i], ce.coilNodes[i] + 1])
-    : ce instanceof TappedTransformerElm ? [[0, 1], [2, 3], [3, 4]] : [[0, 2], [1, 3]];
-  for (const [a, b] of coils)
-    if (drawn[a] && drawn[b]) distance = Math.min(distance, distanceToCoil(px, py, drawn[a], drawn[b], ce.ptCore));
-  const core = ce.ptCore;
-  const corePairs = ce instanceof TappedTransformerElm ? [[0, 1], [2, 3]] : [[0, 2], [1, 3]];
-  for (const [a, b] of corePairs)
-    if (core[a] && core[b]) distance = Math.min(distance, distanceToSegment(px, py, core[a], core[b]));
-  return distance;
-}
-
-function distanceToCoil(px: number, py: number, a: { x: number; y: number }, b: { x: number; y: number }, core: { x: number; y: number }[]): number {
-  if (!core.length) return distanceToSegment(px, py, a, b);
-  const length = Math.hypot(b.x - a.x, b.y - a.y);
-  if (length === 0) return Math.hypot(px - a.x, py - a.y);
-  const ux = (b.x - a.x) / length, uy = (b.y - a.y) / length;
-  const x = (px - a.x) * ux + (py - a.y) * uy;
-  const y = -(px - a.x) * uy + (py - a.y) * ux;
-  const coreY = core.reduce((sum, p) => sum + (-(p.x - a.x) * uy + (p.y - a.y) * ux), 0) / core.length;
-  const loops = windingLoops(a, b), radius = length / (2 * loops);
-  let distance = Infinity;
-  for (let i = 0; i < loops; i++) {
-    const centerX = (length * (i + 0.5)) / loops;
-    const d = y * coreY >= 0
-      ? Math.abs(Math.hypot(x - centerX, y) - radius)
-      : Math.min(Math.hypot(x - (centerX - radius), y), Math.hypot(x - (centerX + radius), y));
-    distance = Math.min(distance, d);
-  }
-  return distance;
-}
-
-function distanceToSegment(px: number, py: number, a: { x: number; y: number }, b: { x: number; y: number }): number {
-  const ax = a.x, ay = a.y;
-  const dx = b.x - ax, dy = b.y - ay;
-  const len2 = dx * dx + dy * dy;
-  const t = len2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
-  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
-}
-
-function distanceToBox(px: number, py: number, b: { x: number; y: number; width: number; height: number }): number {
-  const dx = Math.max(b.x - px, 0, px - (b.x + b.width));
-  const dy = Math.max(b.y - py, 0, py - (b.y + b.height));
-  return Math.hypot(dx, dy);
-}
-
 /** The box around a part's points and pins. */
 export function partBox(ce: CircuitElm): { x: number; y: number; width: number; height: number } {
   const pts = [ce.point1, ce.point2, ...Array.from({ length: ce.getPostCount() }, (_, i) => ce.getPost(i))];
@@ -2066,6 +1584,7 @@ export function partBox(ce: CircuitElm): { x: number; y: number; width: number; 
   return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
 }
 
+/** The unit of a CircuitJS edit field, from its name ("Resistance (ohms)" → Ω). */
 export function unitForEditName(name: string): string {
   if (name.includes("(ohms)") || name.includes("Resistance")) return "Ω";
   if (name.includes("(F)") || name.startsWith("Capacitance")) return "F";

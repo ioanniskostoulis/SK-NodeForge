@@ -3,7 +3,7 @@
 import { numberText } from "forge-shell/app/formats";
 import { ScopeFlag } from "../engine";
 import { si } from "./format";
-import type { ScopeRuntime } from "./model";
+import type { ScopeRuntime } from "./scope-runtime";
 import type { Cells } from "./scope-math";
 
 export interface MeasureDef {

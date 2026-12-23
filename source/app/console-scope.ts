@@ -1,7 +1,8 @@
 // Scope command validation shared by the console and its regression checks.
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 import { ScopeFlag } from "../engine";
-import type { ScopeRuntime, ScopeTrace } from "./model";
+import type { ScopeRuntime } from "./scope-runtime";
+import type { ScopeTrace } from "./scope-traces";
 import { readValue, si } from "./format";
 import { numberedItem } from "forge-shell/app/listing";
 export { numberedItem } from "forge-shell/app/listing";

@@ -1,6 +1,8 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 
-import type { ScopeRuntime, ScopeTrace, SimulationModel } from "./model";
+import type { SimulationModel } from "./model";
+import type { ScopeRuntime } from "./scope-runtime";
+import type { ScopeTrace } from "./scope-traces";
 import { AUDIO_SAMPLE_RATE, SpeedPlayer } from "./audio-capture";
 
 export type ScopeAudioMode = "graph" | "signal" | "realtime";

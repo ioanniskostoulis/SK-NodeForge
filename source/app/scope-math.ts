@@ -1,5 +1,5 @@
 // Pure numbers behind the scopes: recorded cells, statistics, 1-2-5 scales and the FFT.
-import type { ScopeScale } from "./model";
+import type { ScopeScale } from "./scope-runtime";
 import type { CellVisitor, Recording } from "./recording";
 
 export const DIVS_Y = 8;

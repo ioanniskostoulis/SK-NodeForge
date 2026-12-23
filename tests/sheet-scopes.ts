@@ -7,7 +7,9 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { ScopeElm } from "../source/engine";
 import { CircuitDocument, copySelection, pasteText } from "../source/app/document";
-import { MathTrace, SHEET_SCOPES, SimulationModel } from "../source/app/model";
+import { SimulationModel } from "../source/app/model";
+import { SHEET_SCOPES } from "../source/app/scope-runtime";
+import { MathTrace } from "../source/app/scope-traces";
 import { scopeTile, scopeTiles, type ScopeHost } from "../source/app/scope-tiles";
 import { paneBox } from "../source/app/sheet-scopes";
 

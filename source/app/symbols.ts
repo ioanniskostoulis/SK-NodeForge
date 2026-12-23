@@ -8,29 +8,44 @@
 import {
   AmmeterElm, AnalogSwitch2Elm, AnalogSwitchElm, AntennaElm, AudioOutputElm, BoxElm, BusLogicInputElm, BusSplitterElm,
   ChipElm, type CircuitElm, CrossSwitchElm, CrystalElm, CustomCompositeElm, DarlingtonElm, DecimalDisplayElm, DiacElm,
-  ExtVoltageElm, GateElm, GraphicElm, GyratorElm, InstructionDisplayElm, InverterElm, InvertingSchmittElm, JfetElm, LabeledNodeElm,
+  ExtVoltageElm, GateElm, GyratorElm, InstructionDisplayElm, InverterElm, InvertingSchmittElm, JfetElm, LabeledNodeElm,
   LampElm, LEDArrayElm, LEDElm, LineElm, LogicInputElm, LogicOutputElm, MemristorElm, MotorProtectionSwitchElm,
   NoiseElm, NortonAmpElm, OpAmpElm, OTAElm, OutputElm, type Pin, PolarCapacitorElm, PotElm, ProbeElm, PushSwitchElm,
   RelayCoilElm, RelayContactElm, RelayElm, RoutedWireElm, SchmittElm, SCRElm, ScopeElm, SevenSegElm, Side, SparkGapElm,
   SweepElm, Switch2Elm, TappedTransformerElm, TextElm, ThreePhaseMotorElm, TransformerElm, TransistorElm, TransLineElm,
-  TriacElm, TriodeElm, TunnelDiodeElm, UnijunctionElm, VaractorElm, WireElm, XorGateElm,
+  TriacElm, TriodeElm, TunnelDiodeElm, UnijunctionElm, VaractorElm, XorGateElm,
   BatteryElm, AMElm, FMElm, DataInputElm, AudioInputElm, OhmMeterElm, WattmeterElm, TestPointElm, StopTriggerElm,
   DataRecorderElm, LDRElm, ThermistorNTCElm, DCMotorElm, ComparatorElm, TriStateElm, DelayBufferElm, OptocouplerElm,
   OpAmpRealElm, DPDTSwitchElm, MBBSwitchElm, CustomTransformerElm, SwitchElm,
 } from "../engine";
 import { si } from "./format";
-import { partBox } from "./model";
 import { arrow, dist, frame, lerp, type P, perp, perpPoint, readingOrder, unit } from "./geom";
 import { settings } from "./settings";
 import { windingLoops, windingPoints, windingShift } from "./transformer-geometry";
 import { traceSmoothCurve } from "./curves";
 import { rgbColor, SANS, type Theme } from "./theme";
 
-// line weights in world units (as in renderer.ts)
+// =====================================================================================================================
+// GIVEN VALUES                                                                                    @anchor symbols.given
+// Line weights in world units (as in renderer.ts), the resistor's half-height and the TextElm colour pattern.
+// =====================================================================================================================
+
+// line weights in world units
 const WIRE = 2.0;
 const BODY = 1.75;
 const FINE = 1.25;
 const RESISTOR_HALF_HEIGHT = 6;
+
+/** A CSS colour as a TextElm's Color takes it: a name, a hex value, or a functional notation. */
+const CSS_COLOR = /^(#[0-9a-f]{3,8}|[a-z]+|(rgb|hsl)a?\([^)]*\))$/i;
+
+/** A canvas font for symbol lettering, px in world units. */
+const font = (px: number, weight = 400) => `${weight} ${px}px ${SANS}`;
+
+// =====================================================================================================================
+// RESISTOR BODY AND PEN                                                                             @anchor symbols.pen
+// The resistor body the renderer shares, and the drawing primitives it lends the symbols.
+// =====================================================================================================================
 
 /** The shared body for fixed and variable resistor symbols. Lead geometry supplies its length. */
 export function resistorBodyPath(a: P, b: P): P[] {
@@ -72,80 +87,10 @@ export interface Pen {
   text(s: string, p: P, font: string, color: string, align: CanvasTextAlign, baseline: CanvasTextBaseline): void;
 }
 
-const font = (px: number, weight = 400) => `${weight} ${px}px ${SANS}`;
-
-/** The box around a part's terminals. */
-function postsBox(ce: CircuitElm): { x: number; y: number; width: number; height: number } {
-  if (!ce.getPostCount()) return partBox(ce);
-  const ps = Array.from({ length: ce.getPostCount() }, (_, i) => ce.getPost(i));
-  const xs = ps.map((p) => p.x), ys = ps.map((p) => p.y);
-  const x = Math.min(...xs), y = Math.min(...ys);
-  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
-}
-
-/** The drawn body of a part, for keeping labels off it. Null for inline parts and wires. */
-export function bodyBox(ce: CircuitElm): { x: number; y: number; w: number; h: number } | null {
-  const chip = ce instanceof CustomCompositeElm ? ce.chip : ce instanceof ChipElm ? ce : null;
-  if (chip) {
-    const top = Math.min(chip.rect.y, ...chip.pins.map((p) => p.post.y - 4));
-    const bottom = Math.max(chip.rect.y + chip.rect.h, ...chip.pins.map((p) => p.post.y + 4));
-    return { x: chip.rect.x, y: top, w: chip.rect.w, h: bottom - top };
-  }
-  // the drawn body and the terminals around it (labels shouldn't sit on a lead either)
-  const withPosts = (x0: number, y0: number, x1: number, y1: number, margin: number) => {
-    const p = postsBox(ce);
-    x0 = Math.min(x0, p.x) - margin;
-    y0 = Math.min(y0, p.y) - margin;
-    x1 = Math.max(x1, p.x + p.width) + margin;
-    y1 = Math.max(y1, p.y + p.height) + margin;
-    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
-  };
-  if (ce instanceof WattmeterElm && ce.rect.length === 4) {
-    const xs = ce.rect.map((p) => p.x), ys = ce.rect.map((p) => p.y);
-    return withPosts(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), 4);
-  }
-  if (ce instanceof OpAmpElm || ce instanceof OpAmpRealElm || ce instanceof ComparatorElm || ce instanceof OTAElm || ce instanceof NortonAmpElm) {
-    // the triangle reaches about twice as far across the part as its inputs do
-    const u = unit(ce.point1, ce.point2);
-    let inputs = 8;
-    for (let i = 0; i < ce.getPostCount(); i++) {
-      const p = ce.getPost(i), dx = p.x - ce.point1.x, dy = p.y - ce.point1.y;
-      if (dx * u.x + dy * u.y < ce.dn / 2) inputs = Math.max(inputs, Math.abs(dx * u.y - dy * u.x));
-    }
-    const corners = [...perp(ce.point1, ce.point2, 0, inputs * 2), ...perp(ce.point1, ce.point2, 1, inputs * 2)];
-    const xs = corners.map((p) => p.x), ys = corners.map((p) => p.y);
-    return withPosts(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), 4);
-  }
-  if (ce instanceof OptocouplerElm) {
-    const r = ce.rect, a = ce.symbolPoint(r.x, r.y), b = ce.symbolPoint(r.x + r.w, r.y + r.h);
-    return withPosts(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y), 4);
-  }
-  if (ce instanceof TriodeElm) {
-    // the glass envelope around point2 (radius 20) reaches past the terminals
-    const c = ce.point2;
-    return withPosts(c.x - 20, c.y - 20, c.x + 20, c.y + 20, 4);
-  }
-  if (ce instanceof DCMotorElm || ce instanceof ThreePhaseMotorElm) {
-    const radius = ce instanceof DCMotorElm ? 22 : 41, c = ce.motorCenter;
-    return withPosts(c.x - radius, c.y - radius, c.x + radius, c.y + radius, 4);
-  }
-  if ((ce instanceof SchmittElm || ce instanceof InvertingSchmittElm || ce instanceof InverterElm) && ce.lead1 && ce.lead2) {
-    const x0 = Math.min(ce.lead1.x, ce.lead2.x), y0 = Math.min(ce.lead1.y, ce.lead2.y);
-    const x1 = Math.max(ce.lead1.x, ce.lead2.x), y1 = Math.max(ce.lead1.y, ce.lead2.y);
-    return { x: x0 - 18, y: y0 - 18, w: x1 - x0 + 36, h: y1 - y0 + 36 };
-  }
-  if ((ce instanceof TriStateElm || ce instanceof DelayBufferElm) && ce.lead1 && ce.lead2) {
-    const x0 = Math.min(ce.lead1.x, ce.lead2.x), y0 = Math.min(ce.lead1.y, ce.lead2.y);
-    const x1 = Math.max(ce.lead1.x, ce.lead2.x), y1 = Math.max(ce.lead1.y, ce.lead2.y);
-    return { x: x0 - 18, y: y0 - 18, w: x1 - x0 + 36, h: y1 - y0 + 36 };
-  }
-  if (ce instanceof WireElm || ce instanceof LabeledNodeElm || ce instanceof BusLogicInputElm || ce instanceof InstructionDisplayElm || ce instanceof GraphicElm) return null;
-  if (ce.getPostCount() <= 2) return null;
-  // the terminals, not the drag end: parts like the optocoupler don't depend on where it was
-  const b = postsBox(ce);
-  const m = ce instanceof GateElm ? 12 : 6;
-  return { x: b.x - m, y: b.y - m, w: b.width + 2 * m, h: b.height + 2 * m };
-}
+// =====================================================================================================================
+// SYMBOL DISPATCH                                                                              @anchor symbols.dispatch
+// Which drawing a part gets; the renderer draws the basic passives and sources itself.
+// =====================================================================================================================
 
 /**
  * Draw the symbol for `ce` if it's one of the parts handled here. Returns false for parts the
@@ -238,8 +183,14 @@ export function drawSymbol(pen: Pen, ce: CircuitElm, ink: string): boolean {
   return true;
 }
 
+/** One part's drawing: a method per kind of symbol, drawn with the renderer's pen in the part's ink. */
 class Symbols {
   constructor(private readonly pen: Pen, private readonly ink: string) {}
+
+  // ===================================================================================================================
+  // DRAWING PRIMITIVES                                                                       @anchor symbols.primitives
+  // Leads in voltage colours, bodies in ink, plain lettering, coils and the diode triangle.
+  // ===================================================================================================================
 
   private lead(e: CircuitElm, n: number): string {
     return this.pen.inked(this.pen.volt(e, n));
@@ -340,6 +291,11 @@ class Symbols {
     this.seg(perp(a, b, 1, hs));
   }
 
+  // ===================================================================================================================
+  // WIRES, LABELS AND ANNOTATIONS                                                           @anchor symbols.annotations
+  // Routed wires, labelled nodes, outputs, probes, text, boxes and lines.
+  // ===================================================================================================================
+
   routedWire(e: RoutedWireElm): void {
     const pts = e.routePoints ?? [e.point1, e.point2];
     this.pen.stroke(pts, this.lead(e, 0), e.busWidth > 1 ? WIRE + 2 : WIRE);
@@ -419,6 +375,11 @@ class Symbols {
   lineElm(e: LineElm): void {
     this.seg([e.point1, e.point2], FINE, this.pen.inked(this.pen.theme.valueText));
   }
+
+  // ===================================================================================================================
+  // LOGIC, CHIPS AND DISPLAYS                                                                     @anchor symbols.logic
+  // Logic inputs and outputs, gates, buffers, chips, seven-segment and LED displays.
+  // ===================================================================================================================
 
   private logicBox(e: CircuitElm, value: string, lead: P): void {
     this.wire(e, 0, e.point1, lead);
@@ -694,6 +655,29 @@ class Symbols {
     }
   }
 
+  triState(e: TriStateElm): void {
+    const l1 = e.lead1!, l2 = e.lead2!;
+    const bus = e.busWidth > 1 ? WIRE + 2 : WIRE;
+    this.wire(e, 0, e.point1, l1, bus);
+    this.wire(e, e.busWidth, l2, e.point2, bus);
+    const ww = Math.min(16, Math.trunc(e.dn / 2));
+    const [t0, t1] = perp(l1, l2, 0, 18);
+    this.seg([t0, t1, lerp(l1, l2, 0.5 + (ww - 2) / 32), t0]);
+    this.wire(e, e.controlNode(), e.point3, e.lead3);
+  }
+
+  delayBuffer(e: DelayBufferElm): void {
+    this.leads(e);
+    const [t0, t1] = perp(e.lead1!, e.lead2!, 0, 16);
+    this.seg([t0, t1, e.lead2!, t0]);
+    this.label("Δt", lerp(e.lead1!, e.lead2!, 0.35), 9, "center", "middle", this.ink);
+  }
+
+  // ===================================================================================================================
+  // AMPLIFIERS AND SEMICONDUCTORS                                                        @anchor symbols.semiconductors
+  // Op-amps and comparators, transistors, diodes, thyristors, the optocoupler and the triode.
+  // ===================================================================================================================
+
   opAmp(e: OpAmpElm): void {
     const l1 = e.lead1!, l2 = e.lead2!;
     this.wire(e, 0, e.in1p[0], e.in1p[1]);
@@ -742,6 +726,36 @@ class Symbols {
     const [p0, p1] = perp(l1, l2, 0.1, hs);
     this.label("+", p0, 14);
     this.label("−", p1, 14);
+  }
+
+  /** Op-amp-like triangle between the leads with ± inputs (comparator, real op-amp). */
+  private ampTriangle(e: CircuitElm, in1: P[], in2: P[], plusFirst: boolean, hs: number): void {
+    const l1 = e.lead1!, l2 = e.lead2!;
+    this.wire(e, 0, in1[0], in1[1]);
+    this.wire(e, 1, in2[0], in2[1]);
+    this.wire(e, 2, l2, e.point2);
+    const [t0, t1] = perp(l1, l2, 0, hs * 2);
+    this.seg([t0, t1, l2, t0]);
+    const [p0, p1] = perp(l1, l2, 0.2, hs);
+    this.label(plusFirst ? "+" : "−", p0, 13);
+    this.label(plusFirst ? "−" : "+", p1, 13);
+  }
+
+  comparator(e: ComparatorElm): void {
+    if (e.in1p.length < 2) return;
+    const hs = e.opheight * e.dsign * (e.hasFlag(ComparatorElm.FLAG_SWAP) ? -1 : 1);
+    this.ampTriangle(e, e.in1p, e.in2p, false, hs);
+    // open-collector mark
+    const m = lerp(e.lead1!, e.lead2!, 0.5);
+    this.seg([{ x: m.x - 3, y: m.y + 3 }, { x: m.x + 3, y: m.y + 3 }, { x: m.x, y: m.y - 3 }, { x: m.x - 3, y: m.y + 3 }], FINE);
+  }
+
+  opAmpReal(e: OpAmpRealElm): void {
+    if (e.in1p.length < 2) return;
+    const hs = OpAmpRealElm.opheight * e.dsign * ((e.flags & OpAmpRealElm.FLAG_SWAP) !== 0 ? -1 : 1);
+    this.ampTriangle(e, e.in1p, e.in2p, false, hs);
+    this.wire(e, 3, e.rail1p[0], e.rail1p[1]);
+    this.wire(e, 4, e.rail2p[0], e.rail2p[1]);
   }
 
   private bjt(e: CircuitElm, coll: P[], emit: P[], base: P, pnp: number, collNode: number, emitNode: number): void {
@@ -872,6 +886,38 @@ class Symbols {
     for (let i = 0; i !== 3; i++) this.wire(e, 2, e.cath[i], e.cath[i + 1]);
   }
 
+  optocoupler(e: OptocouplerElm): void {
+    for (let i = 0; i !== 4; i++) if (e.stubs[i]) this.wire(e, i, e.getPost(i), e.stubs[i]);
+    const r = e.rect;
+    const { ctx } = this.pen;
+    ctx.strokeStyle = this.ink;
+    ctx.lineWidth = this.pen.lw(BODY);
+    this.seg([[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.h], [r.x, r.y + r.h], [r.x, r.y]].map(([x, y]) => e.symbolPoint(x, y)));
+    // the LED and phototransistor inside
+    const d = e.diode, t = e.transistor;
+    if (d.lead1 && d.lead2) this.diodeBody(d.lead1, d.lead2, 7);
+    if (t.coll.length >= 2) {
+      this.seg([t.coll[0], t.coll[1]]);
+      this.seg([t.emit[0], t.emit[1]]);
+      const [r0, r1] = perp(t.point1, t.point2, 1 - 16 / t.dn, 12), [r2, r3] = perp(t.point1, t.point2, 1 - 13 / t.dn, 12);
+      this.pen.fill([r0, r2, r3, r1], this.ink);
+      this.pen.fill(arrow(t.emit[1], t.emit[0], 6, 3), this.ink);
+    }
+    // light
+    const sx = (e.x + (e.isFlippedX() ? 64 : 32)) + (e.isFlippedX() ? -2 : 2) + (e.isFlippedX() ? -16 : 16);
+    const sy = r.y + r.h / 2;
+    for (const dy of [-5, 5]) {
+      const a = e.symbolPoint(sx, sy + dy), b = e.symbolPoint(sx + (e.isFlippedX() ? -16 : 16), sy + dy);
+      this.seg([a, b], FINE);
+      this.pen.fill(arrow(a, b, 5, 2.5), this.ink);
+    }
+  }
+
+  // ===================================================================================================================
+  // SWITCHES                                                                                   @anchor symbols.switches
+  // Throws and poles with open contacts, ganged poles dashed together, and the potentiometer wiper.
+  // ===================================================================================================================
+
   switch2(e: Switch2Elm): void {
     this.wire(e, 0, e.point1, e.lead1!);
     for (let i = 0; i !== e.throwCount; i++) this.wire(e, i + 1, e.swpoles[i], e.swposts[i]);
@@ -940,6 +986,34 @@ class Symbols {
     this.wire(e, 3, e.ctlPoint, lerp(e.ctlPoint, lerp(e.lead1!, e.lead2!, 0.5), 0.6));
   }
 
+  dpdt(e: DPDTSwitchElm): void {
+    for (let i = 0; i !== e.poleCount; i++) {
+      this.wire(e, i * 3, e.polePosts[i], e.poleLeads[i]);
+      this.wire(e, i * 3 + 1, e.throwPosts[i * 2], e.throwLeads[i * 4]);
+      this.wire(e, i * 3 + 2, e.throwPosts[i * 2 + 1], e.throwLeads[i * 4 + 1]);
+      this.seg([e.poleLeads[i], e.throwLeads[i * 4 + e.position]]);
+      for (const p of [e.poleLeads[i], e.throwLeads[i * 4], e.throwLeads[i * 4 + 1]]) this.circle(p, 2.5, FINE, this.ink, this.pen.theme.background);
+    }
+    if (e.poleCount > 1) {
+      const { ctx } = this.pen;
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      // the poles move together: a dashed link between the middles of the first and last blades
+      const blade = (i: number) => lerp(e.poleLeads[i], e.throwLeads[i * 4 + e.position], 0.5);
+      this.seg([blade(0), blade(e.poleCount - 1)], FINE);
+      ctx.restore();
+    }
+  }
+
+  mbb(e: MBBSwitchElm): void {
+    this.wire(e, 0, e.point1, e.lead1!);
+    for (let i = 0; i !== 2; i++) this.wire(e, i + 1, e.swpoles[i], e.swposts[i]);
+    const both = e.position === 1 || e.position === 3;
+    if (both || e.position === 0) this.seg([e.lead1!, e.swpoles[0]]);
+    if (both || e.position === 2) this.seg([e.lead1!, e.swpoles[1]]);
+    for (const p of [e.lead1!, ...e.swpoles]) this.circle(p, 2.5, FINE, this.ink, this.pen.theme.background);
+  }
+
   pot(e: PotElm): void {
     this.leads(e);
     this.seg(resistorBodyPath(e.lead1!, e.lead2!));
@@ -948,6 +1022,11 @@ class Symbols {
     this.wire(e, 2, e.corner2, e.arrowPoint);
     this.pen.fill(arrow(e.corner2, e.arrowPoint, 8, 4), this.ink);
   }
+
+  // ===================================================================================================================
+  // TRANSFORMERS AND RELAYS                                                                @anchor symbols.transformers
+  // Windings drawn toward their core, the relay coil and its contacts.
+  // ===================================================================================================================
 
   transformer(e: TransformerElm): void {
     const ends = e.ptEnds, core = e.ptCore;
@@ -976,6 +1055,24 @@ class Symbols {
       this.coilTowardCore(drawn[i], drawn[i + 1], core);
     }
     for (let i = 0; i + 1 < core.length; i += 2) this.seg([core[i], core[i + 1]]);
+  }
+
+  customTransformer(e: CustomTransformerElm): void {
+    if (e.nodePoints.length < e.nodeCount || e.ptCore.length < 4) return;
+    const axis = unit(e.point1, e.point2);
+    const drawn = windingPoints(e), core = e.ptCore;
+    for (let i = 0; i !== e.nodeCount; i++) this.wire(e, i, e.nodePoints[i], drawn[i]);
+    for (let i = 0; i !== e.coilCount; i++) {
+      const n = e.coilNodes[i];
+      this.coilTowardCore(drawn[n], drawn[n + 1], core);
+    }
+    this.seg([core[0], core[2]]);
+    this.seg([core[1], core[3]]);
+    if (e.dots) for (let i = 0; i < e.dots.length; i++) {
+      const d = e.dots[i], sign = i < e.primaryCoils ? -1 : 1;
+      const shift = windingShift();
+      this.circle({ ...d, x: d.x + axis.x * shift * sign, y: d.y + axis.y * shift * sign }, 2, 0.1, this.ink, this.ink);
+    }
   }
 
   relay(e: RelayElm): void {
@@ -1039,6 +1136,11 @@ class Symbols {
     const closed = e.i_position === 0;
     this.seg([e.lead1 ?? e.point1, closed ? e.swpoles[1] : perpPoint(e.lead1 ?? e.point1, e.swpoles[1], 1, 10)]);
   }
+
+  // ===================================================================================================================
+  // SOURCES, METERS AND OTHER PARTS                                                             @anchor symbols.sources
+  // Rails and sources, meters and probes, lamps, motors, the passive specials and the tagged parts.
+  // ===================================================================================================================
 
   labeledRail(e: ExtVoltageElm | NoiseElm | DataInputElm | AudioInputElm): void {
     const l1 = e.lead1 ?? e.point2;
@@ -1312,128 +1414,4 @@ class Symbols {
     this.circle(c, 18);
     this.label("M", c, 14, "center", "middle", this.ink, 600);
   }
-
-  /** Op-amp-like triangle between the leads with ± inputs (comparator, real op-amp). */
-  private ampTriangle(e: CircuitElm, in1: P[], in2: P[], plusFirst: boolean, hs: number): void {
-    const l1 = e.lead1!, l2 = e.lead2!;
-    this.wire(e, 0, in1[0], in1[1]);
-    this.wire(e, 1, in2[0], in2[1]);
-    this.wire(e, 2, l2, e.point2);
-    const [t0, t1] = perp(l1, l2, 0, hs * 2);
-    this.seg([t0, t1, l2, t0]);
-    const [p0, p1] = perp(l1, l2, 0.2, hs);
-    this.label(plusFirst ? "+" : "−", p0, 13);
-    this.label(plusFirst ? "−" : "+", p1, 13);
-  }
-
-  comparator(e: ComparatorElm): void {
-    if (e.in1p.length < 2) return;
-    const hs = e.opheight * e.dsign * (e.hasFlag(ComparatorElm.FLAG_SWAP) ? -1 : 1);
-    this.ampTriangle(e, e.in1p, e.in2p, false, hs);
-    // open-collector mark
-    const m = lerp(e.lead1!, e.lead2!, 0.5);
-    this.seg([{ x: m.x - 3, y: m.y + 3 }, { x: m.x + 3, y: m.y + 3 }, { x: m.x, y: m.y - 3 }, { x: m.x - 3, y: m.y + 3 }], FINE);
-  }
-
-  opAmpReal(e: OpAmpRealElm): void {
-    if (e.in1p.length < 2) return;
-    const hs = OpAmpRealElm.opheight * e.dsign * ((e.flags & OpAmpRealElm.FLAG_SWAP) !== 0 ? -1 : 1);
-    this.ampTriangle(e, e.in1p, e.in2p, false, hs);
-    this.wire(e, 3, e.rail1p[0], e.rail1p[1]);
-    this.wire(e, 4, e.rail2p[0], e.rail2p[1]);
-  }
-
-  triState(e: TriStateElm): void {
-    const l1 = e.lead1!, l2 = e.lead2!;
-    const bus = e.busWidth > 1 ? WIRE + 2 : WIRE;
-    this.wire(e, 0, e.point1, l1, bus);
-    this.wire(e, e.busWidth, l2, e.point2, bus);
-    const ww = Math.min(16, Math.trunc(e.dn / 2));
-    const [t0, t1] = perp(l1, l2, 0, 18);
-    this.seg([t0, t1, lerp(l1, l2, 0.5 + (ww - 2) / 32), t0]);
-    this.wire(e, e.controlNode(), e.point3, e.lead3);
-  }
-
-  delayBuffer(e: DelayBufferElm): void {
-    this.leads(e);
-    const [t0, t1] = perp(e.lead1!, e.lead2!, 0, 16);
-    this.seg([t0, t1, e.lead2!, t0]);
-    this.label("Δt", lerp(e.lead1!, e.lead2!, 0.35), 9, "center", "middle", this.ink);
-  }
-
-  optocoupler(e: OptocouplerElm): void {
-    for (let i = 0; i !== 4; i++) if (e.stubs[i]) this.wire(e, i, e.getPost(i), e.stubs[i]);
-    const r = e.rect;
-    const { ctx } = this.pen;
-    ctx.strokeStyle = this.ink;
-    ctx.lineWidth = this.pen.lw(BODY);
-    this.seg([[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.h], [r.x, r.y + r.h], [r.x, r.y]].map(([x, y]) => e.symbolPoint(x, y)));
-    // the LED and phototransistor inside
-    const d = e.diode, t = e.transistor;
-    if (d.lead1 && d.lead2) this.diodeBody(d.lead1, d.lead2, 7);
-    if (t.coll.length >= 2) {
-      this.seg([t.coll[0], t.coll[1]]);
-      this.seg([t.emit[0], t.emit[1]]);
-      const [r0, r1] = perp(t.point1, t.point2, 1 - 16 / t.dn, 12), [r2, r3] = perp(t.point1, t.point2, 1 - 13 / t.dn, 12);
-      this.pen.fill([r0, r2, r3, r1], this.ink);
-      this.pen.fill(arrow(t.emit[1], t.emit[0], 6, 3), this.ink);
-    }
-    // light
-    const sx = (e.x + (e.isFlippedX() ? 64 : 32)) + (e.isFlippedX() ? -2 : 2) + (e.isFlippedX() ? -16 : 16);
-    const sy = r.y + r.h / 2;
-    for (const dy of [-5, 5]) {
-      const a = e.symbolPoint(sx, sy + dy), b = e.symbolPoint(sx + (e.isFlippedX() ? -16 : 16), sy + dy);
-      this.seg([a, b], FINE);
-      this.pen.fill(arrow(a, b, 5, 2.5), this.ink);
-    }
-  }
-
-  dpdt(e: DPDTSwitchElm): void {
-    for (let i = 0; i !== e.poleCount; i++) {
-      this.wire(e, i * 3, e.polePosts[i], e.poleLeads[i]);
-      this.wire(e, i * 3 + 1, e.throwPosts[i * 2], e.throwLeads[i * 4]);
-      this.wire(e, i * 3 + 2, e.throwPosts[i * 2 + 1], e.throwLeads[i * 4 + 1]);
-      this.seg([e.poleLeads[i], e.throwLeads[i * 4 + e.position]]);
-      for (const p of [e.poleLeads[i], e.throwLeads[i * 4], e.throwLeads[i * 4 + 1]]) this.circle(p, 2.5, FINE, this.ink, this.pen.theme.background);
-    }
-    if (e.poleCount > 1) {
-      const { ctx } = this.pen;
-      ctx.save();
-      ctx.setLineDash([4, 4]);
-      // the poles move together: a dashed link between the middles of the first and last blades
-      const blade = (i: number) => lerp(e.poleLeads[i], e.throwLeads[i * 4 + e.position], 0.5);
-      this.seg([blade(0), blade(e.poleCount - 1)], FINE);
-      ctx.restore();
-    }
-  }
-
-  mbb(e: MBBSwitchElm): void {
-    this.wire(e, 0, e.point1, e.lead1!);
-    for (let i = 0; i !== 2; i++) this.wire(e, i + 1, e.swpoles[i], e.swposts[i]);
-    const both = e.position === 1 || e.position === 3;
-    if (both || e.position === 0) this.seg([e.lead1!, e.swpoles[0]]);
-    if (both || e.position === 2) this.seg([e.lead1!, e.swpoles[1]]);
-    for (const p of [e.lead1!, ...e.swpoles]) this.circle(p, 2.5, FINE, this.ink, this.pen.theme.background);
-  }
-
-  customTransformer(e: CustomTransformerElm): void {
-    if (e.nodePoints.length < e.nodeCount || e.ptCore.length < 4) return;
-    const axis = unit(e.point1, e.point2);
-    const drawn = windingPoints(e), core = e.ptCore;
-    for (let i = 0; i !== e.nodeCount; i++) this.wire(e, i, e.nodePoints[i], drawn[i]);
-    for (let i = 0; i !== e.coilCount; i++) {
-      const n = e.coilNodes[i];
-      this.coilTowardCore(drawn[n], drawn[n + 1], core);
-    }
-    this.seg([core[0], core[2]]);
-    this.seg([core[1], core[3]]);
-    if (e.dots) for (let i = 0; i < e.dots.length; i++) {
-      const d = e.dots[i], sign = i < e.primaryCoils ? -1 : 1;
-      const shift = windingShift();
-      this.circle({ ...d, x: d.x + axis.x * shift * sign, y: d.y + axis.y * shift * sign }, 2, 0.1, this.ink, this.ink);
-    }
-  }
 }
-
-/** A CSS colour as a TextElm's Color takes it: a name, a hex value, or a functional notation. */
-const CSS_COLOR = /^(#[0-9a-f]{3,8}|[a-z]+|(rgb|hsl)a?\([^)]*\))$/i;

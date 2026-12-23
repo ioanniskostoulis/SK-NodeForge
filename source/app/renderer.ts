@@ -12,8 +12,10 @@ import { chevronPoints, markerMetrics, pathSegments, steadyMarkers, type Visible
 import { arrow, dist, frame, inductorCurves, lerp, type P, perp, perpPoint, readingOrder, unit } from "./geom";
 import { traceSmoothCurve } from "./curves";
 import { type LabelGroup, type LabelKind, type LabelLine, layoutLabels, type Obstacle, type ObstacleKind, type PlacedLabel, type Rect as LabelRect } from "./labels";
-import { bodyBox, drawSymbol, resistorBodyPath, type Pen } from "./symbols";
-import { probeReading, type ScopeRuntime, type SimulationModel } from "./model";
+import { bodyBox } from "./part-distance";
+import { drawSymbol, resistorBodyPath, type Pen } from "./symbols";
+import { probeReading, type SimulationModel } from "./model";
+import type { ScopeRuntime } from "./scope-runtime";
 import { FIGURE_PT, FIGURE_STYLE, type FigureFonts, type FigureText, figureText } from "forge-shell/app/figure-style";
 import { fontFamily } from "forge-shell/app/font-choice";
 import { drawGraph } from "forge-shell/app/graph";

@@ -7,7 +7,8 @@ import { createScopePane, type ScopePane, type ScopeTile } from "forge-shell/app
 import type { MenuEntry } from "forge-shell/app/context-menu";
 import type { Viewport } from "forge-shell/app/viewport";
 import type { ScopeElm } from "../engine";
-import type { ScopeRuntime, SimulationModel } from "./model";
+import type { SimulationModel } from "./model";
+import type { ScopeRuntime } from "./scope-runtime";
 
 export interface SheetScopeHost {
   tile(scope: ScopeRuntime): ScopeTile;
