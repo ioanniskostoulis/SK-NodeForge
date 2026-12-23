@@ -14,7 +14,6 @@ import { createHoverTracker, hitDistance } from "forge-shell/app/canvas-marks";
 import { HANDLE_HIT, pointHandleSide } from "forge-shell/app/box-handles";
 import { Viewport } from "forge-shell/app/viewport";
 import { wheelIntent } from "./wheel";
-import { settings } from "./settings";
 
 type SelectionMode = ReturnType<typeof selectionMode>;
 const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
@@ -433,7 +432,7 @@ export class CanvasView {
       const [x2, y2] = defaultEnd(cls, elm.x, elm.y);
       dragPart(elm, cls, elm.x, elm.y, x2, y2, gridSize(m));
     }
-    if (elm instanceof WireElm && settings.rightAngleWires && elm.x !== elm.x2 && elm.y !== elm.y2) {
+    if (elm instanceof WireElm && elm.x !== elm.x2 && elm.y !== elm.y2) {
       m.circuit.elements.splice(m.circuit.elements.indexOf(elm), 1);
       const wires = addWire(m, elm.x, elm.y, elm.x2, elm.y2);
       m.selection.clear();

@@ -17,8 +17,6 @@ export interface NodeForgeSettings {
   showValues: boolean;
   /** Draw a bridge where separate wires cross without a junction. */
   showWireJumps: boolean;
-  /** A wire drawn diagonally becomes an L (horizontal, then vertical); off, it stays one diagonal wire. */
-  rightAngleWires: boolean;
   /** The hover card: the details of the part or wire under the pointer, beside it (the shell's Show hover card). */
   hoverCard: boolean;
   /** Show the hovered scope's circuit-time readout on every visible time plot. */
@@ -66,7 +64,6 @@ const APP_DEFAULTS: NodeForgeSettings = {
   showVoltage: true,
   showValues: true,
   showWireJumps: false,
-  rightAngleWires: true,
   hoverCard: true,
   linkedReadout: false,
   symbolStyle: "us",

@@ -79,7 +79,6 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const SWITCHES: Record<string, keyof Settings> = {
   "view.show-current": "showCurrent", "view.show-voltage": "showVoltage", "view.show-values": "showValues", "view.hover-card": "hoverCard",
   "view.show-wire-jumps": "showWireJumps", "view.white-background": "whiteBackground", "view.wheel-zooms": "wheelZooms",
-  "draw.right-angle-wires": "rightAngleWires",
   "scopes.linked-readout": "linkedReadout", "sim.background-analysis": "backgroundAnalysis",
 };
 
