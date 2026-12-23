@@ -44,7 +44,9 @@ function lookup<V>(table: Map<Function, V>, cache: Map<Function, V | null>, e: o
   return hit;
 }
 
-// MARK: reactive states
+// =====================================================================================================================
+// REACTIVE STATES                                                                         @anchor parts.reactive-states
+// =====================================================================================================================
 
 const STATES = new Map<Function, States<never>>();
 function states<T>(cls: Class<T>, fn: States<T>): void {
@@ -135,7 +137,9 @@ export function reactiveStates(e: CircuitElm, values: number[], abstol: number[]
   lookup(STATES, statesCache, e)?.(e as never, values, abstol);
 }
 
-// MARK: breakpoints
+// =====================================================================================================================
+// BREAKPOINTS                                                                                 @anchor parts.breakpoints
+// =====================================================================================================================
 
 /**
  * When a part next changes abruptly after time t (Infinity: never). Sources: the next corner or
@@ -177,7 +181,9 @@ export function nextBreakpoint(e: CircuitElm, t: number): number {
   return next;
 }
 
-// MARK: recordings
+// =====================================================================================================================
+// RECORDINGS                                                                                   @anchor parts.recordings
+// =====================================================================================================================
 
 const RECORDINGS = new Map<Function, readonly string[]>([
   [TransLineElm, ["voltageL", "voltageR", "waveT", "waveL", "waveR"]],

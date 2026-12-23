@@ -32,7 +32,7 @@ assert.deepEqual(complete("model Q1 IR", parts, ["IRFP260N"]), ["model Q1 IRFP26
 assert.ok(complete("help plot ", parts).includes("help plot audio"));
 assert.ok(complete("help scope ", parts).includes("help scope move"));
 assert.ok(!complete("help scope ", parts).includes("help scope audio"), "scope is placement only");
-assert.deepEqual(complete("analyze auto ", parts), ["analyze auto on", "analyze auto off"]);
+assert.deepEqual(complete("analyse auto ", parts), ["analyse auto on", "analyse auto off"]);
 assert.equal(new Set(commands.map((c) => c.name)).size, commands.length);
 assert.equal(new Set(menuCommands.map((c) => c.id)).size, menuCommands.length);
 for (const command of commands.filter((c) => c.menu)) {
@@ -42,7 +42,7 @@ for (const command of commands.filter((c) => c.menu)) {
 for (const redundant of ["light", "dark", "diag", "verify"]) assert.equal(commands.some((c) => c.name === redundant), false, `${redundant} is not a duplicate command`);
 assert.deepEqual(helpCommands.map((c) => c.name), commands.filter((c) => !c.legacy).map((c) => c.name).sort((a, b) => a.localeCompare(b)));
 // The pattern (syntaxPattern over the syntax forms) checks a command's form; the command checks its values.
-for (const [name, invalid] of [["show", "current garbage"], ["run", "extra"], ["scope", "remove"], ["scope", "remove 1 2"], ["analyze", "auto maybe"], ["analyze", "maybe"], ["power", "maybe"], ["symbols", "metric"], ["selfheat", "maybe"], ["export", "pdf"]]) {
+for (const [name, invalid] of [["show", "current garbage"], ["run", "extra"], ["scope", "remove"], ["scope", "remove 1 2"], ["analyse", "auto maybe"], ["analyse", "maybe"], ["power", "maybe"], ["symbols", "metric"], ["selfheat", "maybe"], ["export", "pdf"]]) {
   assert.equal(commands.find((c) => c.name === name).args.test(invalid), false, `${name} rejects ${invalid}`);
 }
 {
@@ -56,7 +56,7 @@ for (const [name, invalid] of [["show", "current garbage"], ["run", "extra"], ["
   for (const [text, unit] of [["5V", "Ω"], ["4,7k", "Ω"], ["1 Ω", "F"]]) assert.ok(Number.isNaN(readValue(text, unit)), `${text} refused in ${unit}`);
   for (const invalid of ["Infinity", "1.5"]) assert.ok(!Number.isInteger(Number(invalid)), `step refuses ${invalid}`);
 }
-for (const valid of ["", "apply", "auto", "auto on", "auto off"]) assert.ok(commands.find((c) => c.name === "analyze").args.test(valid));
+for (const valid of ["", "apply", "auto", "auto on", "auto off"]) assert.ok(commands.find((c) => c.name === "analyse").args.test(valid));
 for (const valid of ["", "help", "linked", "linked on", "linked off"]) assert.ok(commands.find((c) => c.name === "scope").args.test(valid));
 assert.equal(commands.find((c) => c.name === "scope").args.test("linked maybe"), false);
 for (const syntax of ["scope list", "scope info [<item>]", "scope remove <item>", "scope clear", "scope move <number> <side> <number>", "scope stack"]) {
@@ -98,12 +98,12 @@ assert.deepEqual(complete("theme ", parts), ["theme dark", "theme light", "theme
 assert.deepEqual(complete("symbols ", parts), ["symbols ansi", "symbols iec"]);
 const empty = { noCircuit: true, tabs: 0 };
 assert.ok(availableWithoutCircuit("open") && availableWithoutCircuit("models") && availableWithoutCircuit("scope", "linked on"));
-assert.ok(availableWithoutCircuit("analyze", "auto") && availableWithoutCircuit("temp", "unit F"));
-assert.ok(!availableWithoutCircuit("run") && !availableWithoutCircuit("analyze") && !availableWithoutCircuit("panel", "scopes"));
+assert.ok(availableWithoutCircuit("analyse", "auto") && availableWithoutCircuit("temp", "unit F"));
+assert.ok(!availableWithoutCircuit("run") && !availableWithoutCircuit("analyse") && !availableWithoutCircuit("panel", "scopes"));
 assert.deepEqual(complete("r", [], [], empty), ["recent", "reltol"]);
 assert.deepEqual(complete("help r", [], [], empty), ["help recent", "help reltol"]);
 assert.deepEqual(complete("scope ", [], [], empty), ["scope linked"]);
-assert.deepEqual(complete("analyze auto ", [], [], empty), ["analyze auto on", "analyze auto off"]);
+assert.deepEqual(complete("analyse auto ", [], [], empty), ["analyse auto on", "analyse auto off"]);
 assert.deepEqual(complete("panel ", [], [], empty), ["panel on", "panel off", "panel terminal"]);
 assert.deepEqual(complete("run ", [], [], empty), []);
 assert.ok(commands.find((c) => c.name === "symbols").args.test("us"));
@@ -120,7 +120,7 @@ for (const command of commands) assert.ok(JSON.stringify(commandHelp(command.nam
 assert.ok(!JSON.stringify(commandHelp("theme")).includes("pride"), "theme help lists only the documented appearances");
 const welcomeHelp = generalHelp(true);
 const welcomeLabels = welcomeHelp.groups.flatMap((g) => g.items.map((i) => i.label));
-// analyze auto and scope linked run without a circuit (availableWithoutCircuit), but the shell has no per-option document
+// analyse auto and scope linked run without a circuit (availableWithoutCircuit), but the shell has no per-option document
 // flag yet, so welcome help lists only whole commands that need none (OPEN-126)
 assert.ok(welcomeLabels.includes("open"))
 assert.ok(welcomeLabels.every((label) => !/[<>\[\]|]/.test(label)), "welcome help lists command names only");

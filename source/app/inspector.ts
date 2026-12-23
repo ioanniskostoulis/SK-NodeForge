@@ -92,8 +92,8 @@ export type RecommendState = "ready" | "waiting" | "analyzing" | "empty";
 const RECOMMEND = {
   ready: { disabled: false, busy: null, tip: "Recommend time step, simulation speed and scope scale." },
   waiting: { disabled: true, busy: null, tip: "Waiting for editing to finish." },
-  analyzing: { disabled: false, busy: "Analyzing circuit…", tip: "Analyzing the circuit." },
-  empty: { disabled: true, busy: null, tip: "Add components to analyze the circuit." },
+  analyzing: { disabled: false, busy: "Analysing circuit…", tip: "Analysing the circuit." },
+  empty: { disabled: true, busy: null, tip: "Add components to analyse the circuit." },
 } as const;
 
 /** What the shell hands back for a part by its id (`app.inspectorPart`). */
@@ -266,7 +266,9 @@ export class Inspector {
     return { key, sections };
   }
 
-  // MARK: Simulation
+  // ===================================================================================================================
+  // SIMULATION                                                                             @anchor inspector.simulation
+  // ===================================================================================================================
 
   /** Where the speed really runs when the computer can't keep up, on the dial (the note itself goes to the Messages log: circuitNotes). */
   private reachedMarker(): number | null {
@@ -366,7 +368,9 @@ export class Inspector {
     setTip(button, look.tip);
   }
 
-  // MARK: Document
+  // ===================================================================================================================
+  // DOCUMENT                                                                                 @anchor inspector.document
+  // ===================================================================================================================
 
   private circuit(): SectionPart {
     const { model, host } = this;
@@ -439,7 +443,9 @@ export class Inspector {
     return this.model.circuit.elements.filter((e) => !(e instanceof WireElm)).length;
   }
 
-  // MARK: Part details
+  // ===================================================================================================================
+  // PART DETAILS                                                                         @anchor inspector.part-details
+  // ===================================================================================================================
 
   /** What is under the pointer, or selected: the first row says which, then the shell's hover details. */
   private details(): SectionPart {
@@ -448,12 +454,14 @@ export class Inspector {
       key: "pointer", title: "Part details", place: "extras",
       rows: [
         readRow("Showing", this.showingText, "showing"),
-        { id: "details", part: "info", spec: { empty: "Hover or click a part.", lines: null, ...(details ? { adopt: { element: details.element, show: (lines) => details.show(lines) } } : {}) } },
+        { id: "details", part: "info", spec: { noun: "part", lines: null, ...(details ? { adopt: { element: details.element, show: (lines) => details.show(lines) } } : {}) } },
       ],
     };
   }
 
-  // MARK: Updates
+  // ===================================================================================================================
+  // UPDATES                                                                                   @anchor inspector.updates
+  // ===================================================================================================================
 
   /** Open a section and bring it into view (Project properties… in the sheet's menu). */
   reveal(key: SectionKey): void { this.host.reveal(key); }

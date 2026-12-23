@@ -21,7 +21,7 @@ NodeForge opens on a welcome screen with New and Open. Circuits open as tabs of 
 | Close | ⌘W | Closes the tab; a circuit with unsaved edits offers Save, Discard and Cancel |
 | Next tab | ⌃Tab | Selects the next tab |
 | Export | File › Export as | Writes CircuitJS XML or text, an `.nfg` copy, a SPICE netlist, or an image of the selected parts |
-| Export an image | File › Export… (⇧⌘E) | Writes the schematic as a PNG or JPEG drawing with the options last used. File › Export with options… (⌥⌘E) and Selection as image first open a window with a preview and the options: format, resolution, title, margin, background, Show border, and whether designators and values are shown (Show designators, Show values). Cancel puts the options back. The fonts are in Settings › Export |
+| Export an image | File › Export… (⇧⌘E) | Writes the schematic as a PNG or JPEG drawing with this circuit's options: Settings › Export's format, resolution and JPEG quality, with what its export window changed. File › Export with options… (⌥⌘E) and Selection as image first open a window with a preview and the options: format, resolution, title, margin, background, Show border, and whether designators and values are shown (Show designators, Show values). Cancel puts the options back; Restore defaults puts back Settings'. The fonts are in Settings › General › Figures |
 | Example | File › Open example | Lists the 373 circuits of the CircuitJS library |
 | Open recent | File › Open recent | The last ten circuit files opened or saved, with Clear menu (desktop) |
 | Autosave | File › Autosave | Off, after 1 or 5 minutes, or when the window loses focus; only a circuit that has an `.nfg` file is saved (desktop) |

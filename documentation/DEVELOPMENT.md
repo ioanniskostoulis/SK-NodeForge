@@ -90,7 +90,7 @@ The file `tests/checks.json` is updated when a result changes on purpose. Accura
 | `spice <file>` | Exports an ngspice netlist |
 | `accuracy <file\|dir> [--reltol n] [--circuitjs]` | Compares every node with ngspice |
 | `bench <file\|dir> [--op] [--diag] [--top n] [--dense]` | Measures robustness and speed, operating points and solver effort |
-| `analyze <file>` | Runs the background analysis behind the recommended settings |
+| `analyse <file>` | Runs the background analysis behind the recommended settings |
 | `op <file>` | Finds the DC operating point and compares it with the `.op` of ngspice |
 | `dcsweep <file> <source> <start> <stop> <step>` | Compares a DC sweep with ngspice |
 | `ac <file> <source> <fstart> <fstop> [per decade]` | Compares an AC sweep with ngspice |

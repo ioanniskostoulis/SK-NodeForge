@@ -31,11 +31,11 @@ import { MEASURES, measureOn, setMeasure, WHOLE_CYCLES } from "./scope-measure";
 import { quantitiesFor } from "./scope-quantities";
 import { storesEnergy } from "./power";
 import { stepScale } from "./scope-math";
-import { audioRange, manualScales, MEASUREMENT_CURSORS, type ScopePanel, type ScopeSwitch, SCOPES_EMPTY, type ScopeHost, scopeTile, scopeTiles, scopeTraceName, setAutoY, setFFTAuto, setXYAuto } from "./scope-tiles";
+import { audioRange, manualScales, MEASUREMENT_CURSORS, type ScopePanel, type ScopeSwitch, type ScopeHost, scopeTile, scopeTiles, scopeTraceName, setAutoY, setFFTAuto, setXYAuto } from "./scope-tiles";
 import { createSheetScopes, type SheetScopes } from "./sheet-scopes";
 import type { ScopePane } from "forge-shell/app/scope-pane";
 import { ScopeAudio, type ScopeAudioMode } from "./scope-audio";
-import { bindSettingsStore, NODEFORGE_APP_SETTINGS, type NodeForgeSettings, onSettingsChange, settings, type Settings, updateSettings } from "./settings";
+import { bindSettingsStore, DEFAULTS, NODEFORGE_APP_SETTINGS, type NodeForgeSettings, onSettingsChange, settings, type Settings, updateSettings } from "./settings";
 import { schematicImage } from "./schematic-image";
 import { TOOL_ACTIONS, toolStripParts } from "./tool-strip";
 import { circuitDocuments, type CircuitDocumentsHost, stampMeta, withoutCircuitExtension } from "./circuit-documents";
@@ -55,11 +55,11 @@ import { createApp, type ForgeApp } from "forge-shell/app/create-app";
 import type { StatusBarState } from "forge-shell/app/status-bar";
 import { installWorkspaceKeys } from "forge-shell/app/workspace-keys";
 import { exportFiles, type ExportHost } from "forge-shell/app/export-files";
-import { effectiveBackground } from "forge-shell/app/export-settings";
-import { EXPORT_FORMATS, type ImageFormat } from "./export-formats";
+import { effectiveBackground, type FigureOptions } from "forge-shell/app/export-settings";
+import { EXPORT_FORMATS, IMAGE_FORMATS, type ImageFormat } from "./export-formats";
 import { createHealthTracker, healthCommand } from "forge-shell/app/health";
 import { setReply } from "forge-shell/app/replies";
-import { exportSections, NODEFORGE_SETTINGS } from "./settings-definition";
+import { circuitFigureOptions, exportSections, type FigureStore, NODEFORGE_SETTINGS } from "./settings-definition";
 import { partNamed, partsForList, prepareProperty, namedProperty, prepareModel, prepareTolerance, settableName, settableProperties, tokenizeConsole } from "./console-edit";
 import { formatPartInfo, formatVerification, numberedTable } from "./console-format";
 import { findModels } from "./model-catalog";
@@ -290,7 +290,7 @@ async function main(): Promise<void> {
       inspector.setModel(doc.model);
       return;
     }
-    // Export… writes the schematic with the options last used; the others open the export window first. The status bar says
+    // Export… writes the schematic with the circuit's options; the others open the export window first. The status bar says
     // what was written, or why not
     if (id === "file.export" || id === "file.exportOptions" || id === "file.export-selection-image") {
       try {
@@ -827,7 +827,7 @@ async function main(): Promise<void> {
           { label: `${names[u] ?? u}${sc ? `  ${si(sc.perDiv, u)}/div` : ""}`, header: true },
           { label: "Zoom in", action: change(u, (x) => { x.perDiv = stepScale(x.perDiv, -1); }) },
           { label: "Zoom out", action: change(u, (x) => { x.perDiv = stepScale(x.perDiv, 1); }) },
-          { label: "Center on zero", action: change(u, (x) => { x.center = 0; }) },
+          { label: "Centre on zero", action: change(u, (x) => { x.center = 0; }) },
         ];
       }),
     ];
@@ -851,7 +851,7 @@ async function main(): Promise<void> {
       ];
     };
     return [
-      { label: "Auto", checked: s.xyAuto, title: "Fit and center the figure gathered so far. Off: the origin in the middle.", action: () => setXYAuto(s, !s.xyAuto) },
+      { label: "Auto", checked: s.xyAuto, title: "Fit and centre the figure gathered so far. Off: the origin in the middle.", action: () => setXYAuto(s, !s.xyAuto) },
       ...axis("X", tx),
       ...axis("Y", ty),
     ];
@@ -1016,23 +1016,26 @@ async function main(): Promise<void> {
   }
 
   /**
-   * The schematic, or its selection, written as an image through the shell's export, with the options last chosen. `window`
+   * The schematic, or its selection, written as an image through the shell's export, with the circuit's options (Settings › Export's, with what its window changed). `window`
    * opens the export window first, which changes them; `format` is the one the Terminal was told, else the options' own.
    */
   async function exportImage(format: ImageFormat | null, selection: boolean, window: boolean): Promise<ConsoleResult> {
     const target = doc;
     const only = selection ? new Set(target.model.selection) : null;
-    const figure = () => (format ? { ...settings.figure, format } : settings.figure);
+    const store = figureStore(target);
+    const options = circuitFigureOptions(store);
+    const figure = () => (format ? { ...options.value(), format } : options.value());
+    const circuitName = () => withoutCircuitExtension(target.name);
     const render = () => schematicImage(target.model, {
       figure: figure(), fonts: { font: settings.imageFont, mathFont: settings.imageMathFont },
       designators: settings.figureDesignators, values: settings.figureValues, only,
     });
-    const name = withoutCircuitExtension(target.name) + (selection ? " selection" : "");
+    const name = circuitName() + (selection ? " selection" : "");
     const result = await exportFiles({
       ...exportHost(),
       ...(window ? { window: {
         title: selection ? "Export selection" : "Export circuit",
-        sections: exportSections,
+        sections: () => exportSections(store),
         subscribe: onSettingsChange,
         preview: async () => {
           const { format, dpi, background } = figure();
@@ -1045,6 +1048,18 @@ async function main(): Promise<void> {
     if (!result) return { lines: ["Export cancelled."] };
     return { lines: [`Exported ${result.written.map((path) => path.split(/[\\/]/).pop()).join(", ")} at ${figure().dpi} dpi.`] };
   }
+
+  /** Untitled circuits' export options, kept while they are open; a saved circuit's are kept by its path in the settings. */
+  const untitledFigures = new WeakMap<CircuitDocument, Partial<FigureOptions>>();
+  const figureStore = (d: CircuitDocument): FigureStore => ({
+    stored: () => (d.path ? settings.figureByPath[d.path] : untitledFigures.get(d)) ?? {},
+    store: (changed) => {
+      if (!d.path) { untitledFigures.set(d, changed); return; }
+      const figureByPath = { ...settings.figureByPath };
+      if (Object.keys(changed).length) figureByPath[d.path] = changed; else delete figureByPath[d.path];
+      updateSettings({ figureByPath });
+    },
+  });
 
   /** What every export is done with: never a circuit file or an open original, and a taken name as Settings says. */
   const exportHost = (): ExportHost => ({
@@ -1169,7 +1184,7 @@ async function main(): Promise<void> {
       return { lines: [] };
     }
     if (command === "models") return await consoleModels(args, signal);
-    if (command === "analyze" && args[0] === "auto") {
+    if (command === "analyse" && args[0] === "auto") {
       const before = settings.backgroundAnalysis;
       if (args[1]) setBackgroundAnalysis(args[1] === "on");
       return { lines: [args[1] ? switchStatus("automatic analysis", before, settings.backgroundAnalysis) : `Automatic analysis is ${settings.backgroundAnalysis ? "on" : "off"}.`] };
@@ -1318,7 +1333,7 @@ async function main(): Promise<void> {
       if (!Number.isInteger(count) || count < 1 || count > max) throw new Error(`${command}: use an integer from 1 to ${max}`);
       return await consoleTool(command, count, signal);
     }
-    if (command === "analyze") {
+    if (command === "analyse") {
       const target = doc, key = analysisKey(target);
       const worker = new Analyzer();
       const cancel = () => worker.cancel();
@@ -1330,7 +1345,7 @@ async function main(): Promise<void> {
       if (arg === "apply") applyRecommendation(target, rec);
       return { lines: [...rec.findings,
         `Maximum time step: ${si(rec.timeStep, "s", true)}`, `Simulation speed: ${Number(rec.speedRatio.toPrecision(4))}×`, ...(rec.relTol === null ? [] : [`Relative tolerance: ${rec.relTol * 100}%`]),
-        ...(arg === "apply" ? ["Recommended settings applied."] : ["Use analyze apply to apply these settings."])] };
+        ...(arg === "apply" ? ["Recommended settings applied."] : ["Use analyse apply to apply these settings."])] };
     }
     if (command === "step") { const n = Number(args[0] ?? 1); if (!Number.isInteger(n) || n < 1 || n > 1000) return { lines: ["step: use an integer from 1 to 1000"] }; doc.model.running = false; for (let i = 0; i < n; i++) doc.model.step(); return { lines: [`Advanced ${n} time step${n === 1 ? "" : "s"}.`] }; }
     if (command === "op") { await run("sim.operating-point"); return { lines: [] }; }
@@ -1476,7 +1491,7 @@ async function main(): Promise<void> {
           const automatic = target.isXY || target.has(ScopeFlag.fft) || target.view.autoY;
           if (!args[2]) return {
             lines: [`Vertical scale: ${automatic ? "automatic" : "manual"}.`],
-            tables: automatic ? [] : [{ headers: ["Unit", "Per division", "Center"],
+            tables: automatic ? [] : [{ headers: ["Unit", "Per division", "Centre"],
               rows: [...target.view.scales].map(([unit, scale]) => [unit, si(scale.perDiv, unit, true), si(scale.center, unit, true)]) }],
           };
           if (target.isXY || target.has(ScopeFlag.fft)) throw new Error("Manual vertical scale requires a time plot.");
@@ -1845,7 +1860,7 @@ async function main(): Promise<void> {
 
   // The Inspector's parts and the hover details its Part details adopt exist before the frame draws them.
   hoverDetails = createHoverDetails({
-    empty: "Hover or click a part.",
+    noun: "part",
     statusBar: { showItem: (text) => app?.status.showItem(doc.model.sim.stopMessage ? null : text) },
     card: () => settings.hoverCard,
   });
@@ -1935,7 +1950,7 @@ async function main(): Promise<void> {
       name: "scopes", mode: "scope" as const,
       scope: {
         tiles: () => scopeTiles(scopeHost),
-        empty: SCOPES_EMPTY,
+        noun: "scopes", hint: "Right-click a component and choose View in scope.",
         move: (places) => {
           let changed = false;
           doc.edit(() => { changed = doc.model.placeScopes(places); });
@@ -1966,7 +1981,17 @@ async function main(): Promise<void> {
       return { hasSelection: state.hasDocument && state.hasSelection, enabled: (id) => itemEnabled(state, id), claim: CLAIMED };
     },
     messages: (d) => d.messages,
-    settingsHosts: { health },
+    settingsHosts: {
+      health,
+      figures: {
+        font: { value: () => settings.imageFont, set: (name) => updateSettings({ imageFont: name }), default: DEFAULTS.imageFont },
+        mathFont: { value: () => settings.imageMathFont, set: (name) => updateSettings({ imageMathFont: name }), default: DEFAULTS.imageMathFont },
+      },
+      export: {
+        value: () => settings.exportExists, set: (next) => updateSettings({ exportExists: next }), default: DEFAULTS.exportExists,
+        figure: { value: () => settings.figureDefaults, set: (change) => updateSettings({ figureDefaults: { ...settings.figureDefaults, ...change } }), formats: IMAGE_FORMATS },
+      },
+    },
     appSettings: NODEFORGE_APP_SETTINGS,
     about: { sections: ABOUT_SECTIONS, included: INCLUDED, extraTexts: LICENSE_TEXTS },
   });

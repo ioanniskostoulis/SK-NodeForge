@@ -147,12 +147,13 @@ The menus appear in the order File, Edit, View, Draw, Scopes, Simulation, Help; 
 | Simulation | `sim.operating-point` | Find DC operating point |  | A circuit is open |  | Disabled |
 | Simulation | `sim.power` | Power report |  | A circuit is open |  | Disabled |
 | Simulation | `sim.recommend` | Recommend settings… |  | A circuit is open |  | Disabled |
-| Simulation | `sim.background-analysis` | Analyze circuits in background |  | Always | Background analysis is on | Enabled |
+| Simulation | `sim.background-analysis` | Analyse circuits in background |  | Always | Background analysis is on | Enabled |
 | Simulation | `models.library` | Model library… |  | A circuit is open |  | Disabled |
 | Help | `about` | About NodeForge (Windows and the browser; the app menu on macOS) |  | Always |  | Enabled |
 | Help | `about.whatsNew` | What's new… |  | Always |  | Enabled |
+| Help | `about.support` | Cite and support… |  | Always |  | Enabled |
 | Help | `about.shortcuts` | Keyboard shortcuts… |  | Always |  | Enabled |
-| Help | `about.licenses` | Licenses… |  | Always |  | Enabled |
+| Help | `about.licenses` | Licences… |  | Always |  | Enabled |
 
 The menus are one `defineMenuBar` definition (`source/app/menus.ts`): the shell draws File, Edit, View with Appearance, and Help, and hides the workspace's Arrange items, which NodeForge has no use for. Draw › <part> items are `draw.<class>` and File › Open example items `file.examples.<file>`. New window and Next tab / Previous tab have no menu item in the shell's menu bar (DEF-099); the tab keys ⇧⌘] and ⇧⌘[ still switch tabs.
 
@@ -175,7 +176,7 @@ The command registry is `source/app/commands.ts`. A command is of application sc
 |---|---|---|---|---|---|---|
 | `about` | `about` |  | app | yes | no | Show the About window |
 | `ac` | `ac <source> <fstart> <fstop> [points per decade] <quantity>...` | `ac V1 10 1Meg V(R2)` | document | no | no | Sweep a source's AC frequency and plot a Bode plot |
-| `analyze` | `analyze [action]` |  | document | no | yes | Report settings or control idle analysis |
+| `analyse` | `analyse [action]` |  | document | no | yes | Report settings or control idle analysis |
 | `autosave` | `autosave [choice]` |  | app | yes | no | Show or set when documents are saved |
 | `bench` | `bench [steps]` | `bench 4000` | document | no | yes | Benchmark a copy of the active circuit |
 | `changes` | `changes` |  | app | yes | no | Show what is new in this version |
@@ -239,12 +240,12 @@ The command registry is `source/app/commands.ts`. A command is of application sc
 | `tolerance` | `tolerance [state]` |  | document | no | no | Toggle variation or set a part's tolerance |
 | `undo` | `undo` |  | document | no | no | Undo the last change |
 | `version` | `version` |  | app | yes | no | Show the version |
-| `wheel` | `wheel <mode>` |  | app | yes | no | Choose scroll-wheel behavior |
+| `wheel` | `wheel <mode>` |  | app | yes | no | Choose scroll-wheel behaviour |
 | `zoom` | `zoom [choice]` | `zoom 150%` | document | no | no | Zoom in or out, fit, show at actual size, or set a percentage |
 
 Aliases accepted and not listed in help: `accuracy`, which sets the relative tolerance or compares with ngspice, and the earlier forms `scope add|trace|plot|span|scale|measure|trigger|audio|export|live`, which `plot` replaces. `scope list`, `scope info` and `scope remove` are the shell's list-and-edit forms (`itemCommand`), where a scope is named by its number or as `"Scope 2"`; `plot list` and `plot remove <number>` remain as aliases of them.
 
-Welcome-state commands and their completion choices: `about`, `autosave`, `changes`, `clear`, `electron`, `health`, `help`, `history`, `inspector`, `licenses`, `models`, `new`, `open`, `recent`, `reltol`, `settings`, `shortcuts`, `show`, `solver`, `symbols`, `tabs`, `terminal`, `theme`, `version` and `wheel`, with the restricted forms `analyze auto [on|off]`, `panel <on|off|terminal>`, `scope linked [on|off]` and `temp unit <C|F|K>`. Any other command answers `Open a circuit first.`. [CONSOLE.md](user/CONSOLE.md) describes each command.
+Welcome-state commands and their completion choices: `about`, `autosave`, `changes`, `clear`, `electron`, `health`, `help`, `history`, `inspector`, `licenses`, `models`, `new`, `open`, `recent`, `reltol`, `settings`, `shortcuts`, `show`, `solver`, `symbols`, `tabs`, `terminal`, `theme`, `version` and `wheel`, with the restricted forms `analyse auto [on|off]`, `panel <on|off|terminal>`, `scope linked [on|off]` and `temp unit <C|F|K>`. Any other command answers `Open a circuit first.`. [CONSOLE.md](user/CONSOLE.md) describes each command.
 
 ## 8. Messages
 

@@ -38,7 +38,7 @@ function usage(): never {
   nfsim dcsweep <file> <source> <start> <stop> <step>
                                 sweep a source's DC value (1: the circuit's first independent
                                 source) and compare every node with ngspice's .dc
-  nfsim analyze <file>... [--circuitjs] [--reltol r]
+  nfsim analyse <file>... [--circuitjs] [--reltol r]
                                 the background analysis (Recommend Settings): what the circuit
                                 does, settings for it, what made the solver work, and confidence
   nfsim montecarlo <file> [--runs n] [--seed s] [--time s] [--probe R1]... [--csv out.csv]
@@ -244,7 +244,7 @@ switch (command) {
     process.stdout.write(writeNfg(c));
     break;
   }
-  case "analyze": {
+  case "analyse": {
     // the app's background analysis (Recommend Settings), on a file
     const ci = args.indexOf("--circuitjs");
     const accurate = ci < 0;

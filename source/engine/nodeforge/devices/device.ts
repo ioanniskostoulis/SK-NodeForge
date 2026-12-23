@@ -206,7 +206,9 @@ export class Charge {
   }
 }
 
-// MARK: Newton limiting (ngspice devsup.c)
+// =====================================================================================================================
+// NEWTON LIMITING (NGSPICE DEVSUP.C)                                                     @anchor device.newton-limiting
+// =====================================================================================================================
 
 /** Limit a pn-junction voltage step (DEVpnjlim). Returns the limited voltage; `limited` tells. */
 export function pnjlim(vnew: number, vold: number, vt: number, vcrit: number): { v: number; limited: boolean } {

@@ -491,7 +491,7 @@ export class ExprParser {
       return e;
     } catch {
       if (tok.length === 0) this.setError("unexpected end of input");
-      else this.setError("unrecognized token: " + tok);
+      else this.setError("unrecognised token: " + tok);
       return new Expr(E.VAL, 0);
     }
   }

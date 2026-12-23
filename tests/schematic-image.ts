@@ -4,13 +4,13 @@ import "./browser-stubs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { FIGURE_OPTION_DEFAULTS, type FigureOptions } from "forge-shell/app/export-settings";
+import { FIGURE_DEFAULTS, FIGURE_OPTION_DEFAULTS, type FigureOptions } from "forge-shell/app/export-settings";
 import { FIGURE_PT, FIGURE_STYLE } from "forge-shell/app/figure-style";
 import type { CircuitElm } from "../source/engine";
 import { SimulationModel } from "../source/app/model";
 import { figureDesignator } from "../source/app/renderer";
 import { fitDrawing, schematicImage } from "../source/app/schematic-image";
-import { exportSections } from "../source/app/settings-definition";
+import { circuitFigureOptions, exportSections } from "../source/app/settings-definition";
 import { DEFAULTS, restoreSettings, settings, updateSettings } from "../source/app/settings";
 
 interface Drawn { texts: string[]; fonts: string[]; boxes: number[][]; papers: number; widths: Set<number>; type: string; quality: number | undefined; width: number; height: number }
@@ -144,22 +144,48 @@ test("wires have the figure's line and outlines its heavier one, whatever the dr
   assert.deepEqual([...d.widths].sort((a, b) => a - b), [at(FIGURE_STYLE.linePt), at(FIGURE_STYLE.outlinePt)]);
 });
 
-test("the export window has the shell's options and then the circuit's, and keeps what is chosen", () => {
-  const sections = exportSections();
+test("the export window has the shell's options and then the circuit's, and keeps what is chosen with the circuit", () => {
+  let kept: Partial<FigureOptions> = {};
+  const store = { stored: () => kept, store: (changed: Partial<FigureOptions>) => { kept = changed; } };
+  const sections = exportSections(store);
   assert.deepEqual(sections.map((section) => section.title), ["File", "Title", "Figure", "Circuit"]);
   const rows = sections.flatMap((section) => section.rows) as unknown as { key: string; set(value: unknown): void }[];
   rows.find((row) => row.key === "figure-border")!.set(false);
   rows.find((row) => row.key === "figure-values")!.set(false);
-  assert.equal(settings.figure.border, false);
+  assert.deepEqual(kept, { border: false });
+  assert.equal(circuitFigureOptions(store).value().border, false);
   assert.equal(settings.figureValues, false);
   const again = restoreSettings(JSON.parse(JSON.stringify(settings)));
-  assert.equal(again.figure.border, false);
   assert.equal(again.figureValues, false);
-  updateSettings({ figure: DEFAULTS.figure, figureValues: true });
+  updateSettings({ figureValues: true });
 });
 
-test("the options of an earlier version are taken over, and a wrong one takes its default", () => {
-  const { figure } = restoreSettings({ imageFormat: "jpeg", imageDpi: 600, imageJpegQuality: 80, imageTitleShown: true, imageTitle: "Old", imageTitlePt: 14 });
-  assert.deepEqual(figure, { ...FIGURE_OPTION_DEFAULTS, format: "jpeg", dpi: 600, quality: 80, showTitle: true, title: "Old", titleSize: 14 });
-  assert.deepEqual(restoreSettings({ figure: { format: "gif", margin: -4 } }).figure, FIGURE_OPTION_DEFAULTS);
+test("a circuit's export starts from Settings › Export, and a later change there reaches what the circuit did not change", () => {
+  const kept: Partial<FigureOptions> = { dpi: 600 };
+  const options = circuitFigureOptions({ stored: () => kept, store: () => {} });
+  updateSettings({ figureDefaults: { ...DEFAULTS.figureDefaults, format: "jpeg", dpi: 150 } });
+  assert.equal(options.value().format, "jpeg");
+  assert.equal(options.value().dpi, 600);
+  updateSettings({ figureDefaults: DEFAULTS.figureDefaults });
+});
+
+test("a circuit's figure has no title until one is asked for, and Show title set back to off is forgotten", () => {
+  let kept: Partial<FigureOptions> = {};
+  const store = { stored: () => kept, store: (changed: Partial<FigureOptions>) => { kept = changed; } };
+  const options = circuitFigureOptions(store);
+  assert.equal(options.value().showTitle, false);
+  assert.equal(options.defaults!.showTitle, false);
+  options.set({ showTitle: true });
+  assert.deepEqual(kept, { showTitle: true });
+  options.set({ showTitle: false });
+  assert.deepEqual(kept, {});
+  const title = exportSections(store).flatMap((section) => section.rows).find((row) => "key" in row && row.key === "figure-title") as { placeholder?: string };
+  assert.equal(title.placeholder, "None");
+});
+
+test("the options of an earlier version give the defaults, and a wrong one takes its default", () => {
+  const { figureDefaults } = restoreSettings({ imageFormat: "jpeg", imageDpi: 600, imageJpegQuality: 80, imageTitleShown: true, imageTitle: "Old", imageTitlePt: 14 });
+  assert.deepEqual(figureDefaults, { format: "jpeg", dpi: 600, quality: 80 });
+  assert.deepEqual(restoreSettings({ figure: { format: "png", dpi: 300, border: false } }).figureDefaults, { ...FIGURE_DEFAULTS, format: "png", dpi: 300 });
+  assert.deepEqual(restoreSettings({ figure: { format: "gif", margin: -4 } }).figureDefaults, FIGURE_DEFAULTS);
 });

@@ -57,7 +57,9 @@ function braced(text: string): [string, string] {
   throw new Error("unbalanced braces");
 }
 
-// MARK: polynomials
+// =====================================================================================================================
+// POLYNOMIALS                                                                               @anchor laplace.polynomials
+// =====================================================================================================================
 
 const trim = (p: Poly): Poly => {
   let n = p.length;
@@ -161,7 +163,9 @@ export function scaled(h: Rational): { w0: number; a: number[]; b: number[] } {
   return { w0, a, b };
 }
 
-// MARK: ngspice export
+// =====================================================================================================================
+// NGSPICE EXPORT                                                                         @anchor laplace.ngspice-export
+// =====================================================================================================================
 
 /** A number as ngspice reads it (full precision). */
 const num = (x: number) => (Object.is(x, -0) ? "0" : String(x));

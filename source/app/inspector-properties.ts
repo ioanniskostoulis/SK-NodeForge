@@ -322,8 +322,8 @@ function sliderGroup(ctx: PropertiesContext, e: CircuitElm): GroupPart | null {
 }
 
 /**
- * A diode's, MOSFET's, JFET's or transistor's model: one list, Custom first, then every model (the library's, CircuitJS's,
- * the circuit's own). On Custom the part has a model of its own, and its parameters are
+ * A diode's, MOSFET's, JFET's or transistor's model: one list: Custom…, which the shell places last, and every model (the library's, CircuitJS's,
+ * the circuit's own). On Custom… the part has a model of its own, and its parameters are
  * properties under it, dialled like a resistor's resistance.
  */
 function modelRows(ctx: PropertiesContext, e: CircuitElm, kind: SpiceModelKind): RowPart[] {
@@ -336,9 +336,9 @@ function modelRows(ctx: PropertiesContext, e: CircuitElm, kind: SpiceModelKind):
   const custom = model.isCustomModel(e);
   const current = custom ? "custom" : libName ? `lib:${libName}` : `cjs:${part.modelName}`;
 
-  // Custom, then the models by manufacturer: CircuitJS's own, Generic (NodeForge's), the makers
+  // Custom… (the shell places it last), and the models by manufacturer: CircuitJS's own, Generic (NodeForge's), the makers
   // of imported parts alphabetically, then any without one
-  const choices: Choice[] = [["custom", "Custom"]];
+  const choices: Choice[] = [["custom", "Custom…"]];
   const groups = new Map<string, [string, string][]>();
   const add = (maker: string | undefined, value: string, text: string) => {
     const k = maker || "Other";
@@ -384,7 +384,7 @@ function modelRows(ctx: PropertiesContext, e: CircuitElm, kind: SpiceModelKind):
       out.push(numberRow(p.label, card.params.get(p.key) ?? p.def, p.unit, {
         commit: (v) => ctx.edit(() => model.setCustomParam(e, p.key, p.zeroIsNone && v === 0 ? null : v)),
         disabled: !custom,
-        tip: `SPICE ${p.key.toUpperCase()}${p.zeroIsNone ? " (0: none)" : ""}${custom ? "" : ". Choose Custom to edit this parameter"}`,
+        tip: `SPICE ${p.key.toUpperCase()}${p.zeroIsNone ? " (0: none)" : ""}${custom ? "" : ". Choose Custom… to edit this parameter"}`,
       }));
     }
   }

@@ -34,7 +34,9 @@ interface Chunk {
   lastUse: number;
 }
 
-// MARK: storage
+// =====================================================================================================================
+// STORAGE                                                                                     @anchor recording.storage
+// =====================================================================================================================
 
 /** Temporary files in the origin private file system, or nothing (memory only) if unavailable. */
 class FileStore {
@@ -208,7 +210,9 @@ class ChunkPool {
 const pool = new ChunkPool();
 let nextId = 1;
 
-// MARK: recording
+// =====================================================================================================================
+// RECORDING                                                                                 @anchor recording.recording
+// =====================================================================================================================
 
 /** What a plot gets for one cell: its time span and, per trace, min and max. */
 export type CellVisitor = (tStart: number, tEnd: number, data: Float32Array, offset: number) => void;

@@ -1,33 +1,49 @@
-// NodeForge's Settings: the shell's pages for its blocks, then its own Export page; and the options of its export window.
+// NodeForge's Settings: the shell's pages for its blocks, the shell's Figures and Export (given as settingsHosts); and the options of its export window.
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
-import { defineSettings, type SettingsPageDefinition } from "forge-shell/app/settings-block";
-import { existsRow, figureOptionSections } from "forge-shell/app/export-settings";
-import { fontSettingRow } from "forge-shell/app/font-choice";
+import { defineSettings } from "forge-shell/app/settings-block";
+import { documentFigureOptions, type FigureOptions, figureOptionSections, type FigureOptionsSource, readFigureOptions } from "forge-shell/app/export-settings";
 import type { SettingsSection } from "forge-shell/app/settings-dialog";
-import { UI_ICONS } from "forge-shell/app/tool-icons";
 import { IMAGE_FORMATS } from "./export-formats";
 import { DEFAULTS, settings, updateSettings } from "./settings";
 import { BLOCKS, ENVIRONMENT } from "./profile";
 
-/** Export: what holds for every export. How an image looks is in the export window alone (`exportSections`). */
-export function exportPage(): SettingsPageDefinition {
-  return { id: "export", name: "Export", icon: UI_ICONS.export, sections: [
-    { name: "Files", items: [
-      { type: "shell", row: existsRow({ key: "export-exists", value: () => settings.exportExists, set: (next) => updateSettings({ exportExists: next }), default: DEFAULTS.exportExists }) },
-    ] },
-    { name: "Image text", items: [
-      { type: "shell", row: fontSettingRow({ key: "image-font", label: "Font", tip: "The typeface of the title and values in an exported image: any installed font. Libertinus Serif ships with the app and is used when the font is missing.",
-        value: () => settings.imageFont, set: (name) => updateSettings({ imageFont: name }), default: DEFAULTS.imageFont }) },
-      { type: "shell", row: fontSettingRow({ key: "image-math-font", label: "Maths font", role: "math", tip: "The typeface of designators and of mathematics in an exported image: any installed maths font. Libertinus Math ships with the app and is used when the font is missing.",
-        value: () => settings.imageMathFont, set: (name) => updateSettings({ imageMathFont: name }), default: DEFAULTS.imageMathFont }) },
-    ] },
-  ] };
+/** A circuit's export options store: what its export window changed from Settings › Export, kept with the circuit. */
+export interface FigureStore {
+  stored(): unknown;
+  store(changed: Partial<FigureOptions>): void;
 }
 
-/** The export window's options: the shell's for every figure, then what a circuit alone has. */
-export function exportSections(): SettingsSection[] {
+/**
+ * A circuit's export options: Settings › Export's defaults with what this circuit's window changed (`documentFigureOptions`),
+ * except that a circuit's figure has no title until one is asked for: Show title starts off, where the shell's look has it on.
+ * What differs from that look is kept with the circuit, and Restore defaults puts it back.
+ */
+export function circuitFigureOptions(store: FigureStore): Pick<FigureOptionsSource, "value" | "set" | "formats" | "defaults"> {
+  const look = (): FigureOptions => ({
+    ...documentFigureOptions({ defaults: () => settings.figureDefaults, stored: () => ({}), store: () => {}, formats: IMAGE_FORMATS }).value(),
+    showTitle: false,
+  });
+  const value = (): FigureOptions => readFigureOptions(store.stored(), IMAGE_FORMATS, look());
+  return {
+    formats: IMAGE_FORMATS, value,
+    get defaults() { return look(); },
+    set(change) {
+      const from = look(), next = { ...value(), ...change };
+      store.store(Object.fromEntries((Object.keys(next) as (keyof FigureOptions)[]).filter((name) => next[name] !== from[name]).map((name) => [name, next[name]])) as Partial<FigureOptions>);
+    },
+  };
+}
+
+/** The export window's options: the shell's for every figure, then what a circuit alone has. The title is only what is typed. */
+export function exportSections(store?: FigureStore): SettingsSection[] {
+  let kept: Partial<FigureOptions> = {};
+  const figure = circuitFigureOptions(store ?? { stored: () => kept, store: (changed) => { kept = changed; } });
+  // an empty Title draws nothing, so it says None (OPT-placeholder); the shell leaves it blank without a figure's own title
+  const shared = figureOptionSections({ ...figure, key: "figure" }).map((section) => ({
+    ...section, rows: section.rows.map((row) => ("key" in row && row.key === "figure-title" ? { ...row, placeholder: "None" } : row)),
+  }));
   return [
-    ...figureOptionSections({ formats: IMAGE_FORMATS, value: () => settings.figure, set: (change) => updateSettings({ figure: { ...settings.figure, ...change } }) }),
+    ...shared,
     { title: "Circuit", rows: [
       { kind: "check", key: "figure-designators", label: "Show designators", tip: "Draw each part's designator, such as R1, with its number as a subscript.",
         value: () => settings.figureDesignators, set: (next) => updateSettings({ figureDesignators: next }), default: DEFAULTS.figureDesignators },
@@ -37,11 +53,11 @@ export function exportSections(): SettingsSection[] {
   ];
 }
 
-/** NodeForge's Settings: the shell's pages for its blocks, then Export. */
+/** NodeForge's Settings: the shell's pages for its blocks; Figures and Export are the shell's, given to createApp as settingsHosts. */
 export const NODEFORGE_SETTINGS = defineSettings({
   environment: ENVIRONMENT, blocks: BLOCKS,
   items: { general: [], editor: [], terminal: [] },
-  pages: [exportPage()],
+  pages: [],
   hide: ["data-colours"],
   commands: [],
 });

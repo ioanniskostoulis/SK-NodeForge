@@ -49,7 +49,7 @@ const HINTS: [RegExp, string][] = [
   [/\s*\(0-1\)/, "0 to 1"],
   [/\s*\(5-20V\)/, "5 to 20 V"],
   [/\s*\(N1\/N2\)/, "Primary turns over secondary turns (N1/N2)"],
-  [/\s*\(74139\)/, "Use 74139 output behavior"],
+  [/\s*\(74139\)/, "Use 74139 output behaviour"],
 ];
 
 /** Labels that say something differently, or name it better (sentence case, units already out). */
@@ -68,8 +68,8 @@ const NAMES: Record<string, string> = {
   "R at 25°C": "Resistance at 25 °C", "R at 50°C": "Resistance at 50 °C", "Slider min temp": "Slider minimum", "Slider max temp": "Slider maximum",
   "Width of Doped Region": "Doped region width", "Hold current": "Holding current",
   "I2t": "I²t", "Battery Type": "Type", "Initial State of Charge": "Initial charge",
-  "R0, Ohmic Resistance": "R0 (ohmic)", "R1, Polarization Resistance": "R1 (polarization)",
-  "C1, Polarization Capacitance": "C1 (polarization)", "Current Required": "Draws current",
+  "R0, Ohmic Resistance": "R0 (ohmic)", "R1, Polarisation Resistance": "R1 (polarisation)",
+  "C1, Polarisation Capacitance": "C1 (polarisation)", "Current Required": "Draws current",
   "Start Position": "Start at", "Scale Factor": "Scale", "Sample Length": "Sample time",
   "Red Value": "Red", "Green Value": "Green", "Blue Value": "Blue", "Max Brightness Current": "Full-brightness current",
   "Warmup Time": "Warm-up time", "Cooldown Time": "Cool-down time", "Draw Bar On Top": "Bar on top",

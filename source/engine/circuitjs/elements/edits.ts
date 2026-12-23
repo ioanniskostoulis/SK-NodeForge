@@ -721,7 +721,7 @@ def(TextElm, (e, n) => {
   if (n === 0) return textarea("Text", e.text.replace(/\\n/g, "\n"));
   if (n === 1) return num("Size", e.size, 5, 100);
   if (n === 2) return check("Draw Bar On Top", (e.flags & TextElm.FLAG_BAR) !== 0);
-  if (n === 3) return text("Color", e.color ?? "");
+  if (n === 3) return text("Colour", e.color ?? "");
   return null;
 }, (e, n, v) => {
   if (n === 0) e.setText(v.text);
@@ -1517,12 +1517,12 @@ def(InstructionDisplayElm, (e, n) => {
 });
 
 def(BatteryElm, (e, n) => {
-  if (n === 0) return choice("Battery Type", [...BatteryElm.typeNames, "Custom"], e.batteryType === BatteryElm.BT_CUSTOM ? BatteryElm.typeNames.length : e.batteryType);
+  if (n === 0) return choice("Battery Type", [...BatteryElm.typeNames, "Custom…"], e.batteryType === BatteryElm.BT_CUSTOM ? BatteryElm.typeNames.length : e.batteryType);
   if (n === 1) return num("Capacity (Ah)", e.capacityAh, 0, 0, { positive: true });
   if (n === 2) return num("Initial State of Charge (%)", e.initialSoc * 100, 0, 100, { dimensionless: true });
   if (n === 3) return num("R0, Ohmic Resistance (ohms)", e.r0, 0, 0, { positive: true });
-  if (n === 4) return num("R1, Polarization Resistance (ohms)", e.r1, 0, 0, { positive: true });
-  if (n === 5) return num("C1, Polarization Capacitance (F)", e.c1, 0, 0, { positive: true });
+  if (n === 4) return num("R1, Polarisation Resistance (ohms)", e.r1, 0, 0, { positive: true });
+  if (n === 5) return num("C1, Polarisation Capacitance (F)", e.c1, 0, 0, { positive: true });
   if (n === 6) return check("Show Voltage", (e.flags & BatteryElm.FLAG_SHOW_VOLTAGE) !== 0);
   if (n === 7) return check("Show State of Charge", (e.flags & BatteryElm.FLAG_SHOW_SOC) !== 0);
   if (n === 8 && e.batteryType === BatteryElm.BT_CUSTOM) return textarea("SOC(%) = Voltage Table", e.socVoltageTable);

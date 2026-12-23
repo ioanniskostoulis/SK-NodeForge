@@ -40,7 +40,7 @@ export async function checkModels(models: LibraryModel[], onDone: () => void): P
   }
 }
 
-const NOTE = "Imported models are stored in your library and circuit files. Check the model license before sharing.";
+const NOTE = "Imported models are stored in your library and circuit files. Check the model licence before sharing.";
 const EXTENSIONS = ".lib,.mod,.spi,.sp,.cir,.sub,.model,.txt,.inc,.ckt";
 
 interface Found { name: string; text: string; source?: string }
@@ -67,7 +67,9 @@ export function openModelLibrary(): void {
   void modelLibrary.load().then(() => showList());
 }
 
-// MARK: the list
+// =====================================================================================================================
+// LIST                                                                                @anchor model-library-dialog.list
+// =====================================================================================================================
 
 let query = "";
 let kindFilter: ModelKind | "" = "";
@@ -240,7 +242,9 @@ function showMakers(): void {
   });
 }
 
-// MARK: importing
+// =====================================================================================================================
+// IMPORTING                                                                      @anchor model-library-dialog.importing
+// =====================================================================================================================
 
 async function importFromFiles(take: (files: Found[]) => void): Promise<void> {
   const named = (path: string, text: string): Found => {

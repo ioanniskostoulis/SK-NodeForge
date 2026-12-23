@@ -35,9 +35,9 @@ selfheat [state]
 ramp [time|off]
 speed [multiple]
 compare
-analyze
-analyze apply
-analyze auto [state]
+analyse
+analyse apply
+analyse auto [state]
 ```
 
 - `status` reports circuit, state, time, solver, tolerance, maximum step and speed.
@@ -258,11 +258,12 @@ models check <name>
 about
 version
 changes
+support
 shortcuts
 licenses
 ```
 
-- Each opens its Help item: About NodeForge, What's new…, Keyboard shortcuts… and Licenses…. `version` prints
+- Each opens its Help item: About NodeForge, What's new…, Cite and support…, Keyboard shortcuts… and Licences…. `version` prints
   the version. Updates are checked in Settings › Updates (`settings updates`). These are the shell's shared commands, the same in every SK Forge app.
 
 ### Tools and console

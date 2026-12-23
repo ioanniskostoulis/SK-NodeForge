@@ -3,7 +3,7 @@ import { currentShape, type CurrentShape } from "./current-flow";
 import { createSettingsStore } from "forge-shell/app/settings";
 import { settingsStorageKey } from "forge-shell/app/profile";
 import { forgeApp } from "./profile";
-import { FIGURE_OPTION_DEFAULTS, type FigureOptions, readFigureOptions } from "forge-shell/app/export-settings";
+import { FIGURE_DEFAULTS, type FigureDefaults, type FigureOptions, readFigureDefaults } from "forge-shell/app/export-settings";
 import { OVERWRITE_CHOICES, type OverwriteChoice } from "forge-shell/app/export-plan";
 import { FONT_FALLBACK, isFontName } from "forge-shell/app/font-choice";
 import { IMAGE_FORMATS } from "./export-formats";
@@ -46,8 +46,10 @@ export interface NodeForgeSettings {
   adjustExpanded: boolean;
   propertiesExpanded: boolean;
   pointerExpanded: boolean;
-  /** The export window's options, as last used (schematic-image.ts): the shell's for a figure, and the circuit's own. */
-  figure: FigureOptions;
+  /** Settings › Export: what every export's file starts from (format, resolution, JPEG quality). */
+  figureDefaults: FigureDefaults;
+  /** Each saved circuit's own export options, by its path: what its export window changed from the defaults. */
+  figureByPath: Record<string, Partial<FigureOptions>>;
   figureDesignators: boolean;
   figureValues: boolean;
   /** Settings › Export: what happens when an exported file's name is taken. */
@@ -79,7 +81,8 @@ const APP_DEFAULTS: NodeForgeSettings = {
   adjustExpanded: false,
   propertiesExpanded: true,
   pointerExpanded: true,
-  figure: { ...FIGURE_OPTION_DEFAULTS },
+  figureDefaults: { ...FIGURE_DEFAULTS },
+  figureByPath: {},
   figureDesignators: true,
   figureValues: true,
   exportExists: "ask",
@@ -94,11 +97,10 @@ const CHOICES: Partial<Record<keyof NodeForgeSettings, readonly string[]>> = {
   exportExists: OVERWRITE_CHOICES,
 };
 
-/** The stored options of an exported figure; before forge-shell 2.8.1 each was a setting of its own. */
-function restoreFigure(stored: Record<string, unknown>): FigureOptions {
-  return readFigureOptions(stored.figure ?? {
+/** The stored defaults of every export; before forge-shell 2.9.2 they were the last export's options (`figure`), before 2.8.1 settings of their own. */
+function restoreFigureDefaults(stored: Record<string, unknown>): FigureDefaults {
+  return readFigureDefaults(stored.figureDefaults ?? stored.figure ?? {
     format: stored.imageFormat, dpi: stored.imageDpi, quality: stored.imageJpegQuality,
-    showTitle: stored.imageTitleShown, title: stored.imageTitle, titleSize: stored.imageTitlePt,
   }, IMAGE_FORMATS);
 }
 
@@ -121,7 +123,8 @@ function restoreAppSettings(stored: Record<string, unknown>): NodeForgeSettings 
   if (typeof stored.hoverCard !== "boolean" && stored.showReadout === false) loaded.hoverCard = false;
   // the NodeForge engine was saved as "accurate" before it was named
   loaded.solver = stored.solver === "circuitjs" ? "circuitjs" : "nodeforge";
-  loaded.figure = restoreFigure(stored);
+  loaded.figureDefaults = restoreFigureDefaults(stored);
+  if (!loaded.figureByPath || Array.isArray(loaded.figureByPath)) loaded.figureByPath = {};
   for (const key of ["imageFont", "imageMathFont"] as const) if (!isFontName(loaded[key])) loaded[key] = APP_DEFAULTS[key];
   loaded.currentShape = typeof stored.currentShape === "string" ? currentShape(stored.currentShape) ?? APP_DEFAULTS.currentShape : APP_DEFAULTS.currentShape;
   return loaded as unknown as NodeForgeSettings;

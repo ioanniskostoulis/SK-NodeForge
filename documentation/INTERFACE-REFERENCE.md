@@ -18,8 +18,8 @@ The registry `source/app/commands.ts` defines the identifiers, labels, shortcuts
 | View | Zoom in, Zoom out, Fit, Actual size; Show inspector, Show bottom panel; Show current, Show voltage, Show values, Show hover card, Show wire jumps; Current markers; Appearance (Light, Dark, White background, ANSI symbols, IEC symbols); Temperature unit; Scroll wheel always zooms; Next tab, Previous tab; on desktop, full screen and Developer tools |
 | Draw | Select, then the part groups of `public/drawmenu.json` that are supported |
 | Scopes | Stack all, Unstack all, Combine all, Separate all; Linked scope readout; View selected part in scope; Remove all scopes |
-| Simulation | Run or pause, Step, Reset; NodeForge solver, CircuitJS solver; Find DC operating point, Power report; Recommend settings…, Analyze circuits in background; Model library… |
-| Help | About NodeForge (outside the macOS application menu), What's new…, Keyboard shortcuts…, Licenses… |
+| Simulation | Run or pause, Step, Reset; NodeForge solver, CircuitJS solver; Find DC operating point, Power report; Recommend settings…, Analyse circuits in background; Model library… |
+| Help | About NodeForge (outside the macOS application menu), What's new…, Cite and support…, Keyboard shortcuts…, Licences… |
 
 | Shortcut | Action |
 |---|---|
@@ -57,7 +57,7 @@ Part icons are schematic miniatures of 26 × 16 px, and action icons are line dr
 | Persistent folds | Adjust, Properties, Part details, Slider configuration |
 | Bottom tabs | Terminal, Scopes, Messages (`public/panes.html`) |
 | Name row | Renames an unsaved circuit by a double click or F2; a saved circuit is renamed with Save as |
-| Welcome state | `No circuit open`, `New circuit`, `Open…` and a hint to File › Open example; the buttons wrap in a narrow column |
+| Welcome state | `No circuit open`, `New circuit`, `Open…` and `Create or open a .nfg circuit, or pick one from File › Open example.`, written by the shell; the buttons wrap in a narrow column |
 
 ## Status bar
 
@@ -71,11 +71,11 @@ Part icons are schematic miniatures of 26 × 16 px, and action icons are line dr
 
 ## Terminal
 
-The commands of NodeForge are `about`, `ac`, `analyze`, `autosave`, `bench`, `changes`, `clear`, `close`, `compare`, `dcsweep`, `delete`, `duplicate`, `electron`, `export`, `health`, `help`, `history`, `info`, `inspector`, `licenses`, `list`, `maxstep`, `model`, `models`, `montecarlo`, `new`, `op`, `open`, `panel`, `part`, `pause`, `plot`, `power`, `ramp`, `recent`, `redo`, `reltol`, `remove`, `reset`, `rotate`, `run`, `save`, `scope`, `seed`, `select`, `selfheat`, `set`, `settings`, `shortcuts`, `show`, `slider`, `solver`, `speed`, `spice`, `status`, `step`, `stepsweep`, `switch`, `symbols`, `tab`, `tabs`, `temp`, `terminal`, `theme`, `tolerance`, `undo`, `version`, `wheel` and `zoom`. The command `accuracy` is a hidden alias. [CONSOLE.md](user/CONSOLE.md) gives the syntax.
+The commands of NodeForge are `about`, `ac`, `analyse`, `autosave`, `bench`, `changes`, `clear`, `close`, `compare`, `dcsweep`, `delete`, `duplicate`, `electron`, `export`, `health`, `help`, `history`, `info`, `inspector`, `licenses`, `list`, `maxstep`, `model`, `models`, `montecarlo`, `new`, `op`, `open`, `panel`, `part`, `pause`, `plot`, `power`, `ramp`, `recent`, `redo`, `reltol`, `remove`, `reset`, `rotate`, `run`, `save`, `scope`, `seed`, `select`, `selfheat`, `set`, `settings`, `shortcuts`, `show`, `slider`, `solver`, `speed`, `spice`, `status`, `step`, `stepsweep`, `switch`, `symbols`, `tab`, `tabs`, `temp`, `terminal`, `theme`, `tolerance`, `undo`, `version`, `wheel` and `zoom`. The command `accuracy` is a hidden alias. [CONSOLE.md](user/CONSOLE.md) gives the syntax.
 
 | State | Commands available |
 |---|---|
-| No circuit open | `about`, `autosave`, `changes`, `clear`, `electron`, `health`, `help`, `history`, `inspector`, `licenses`, `models`, `new`, `open`, `recent`, `reltol`, `settings`, `shortcuts`, `show`, `solver`, `symbols`, `tabs`, `terminal`, `theme`, `version`, `wheel`, and the forms `analyze auto [on\|off]`, `panel <on\|off\|terminal>`, `scope linked [on\|off]` and `temp unit <C\|F\|K>` |
+| No circuit open | `about`, `autosave`, `changes`, `clear`, `electron`, `health`, `help`, `history`, `inspector`, `licenses`, `models`, `new`, `open`, `recent`, `reltol`, `settings`, `shortcuts`, `show`, `solver`, `support`, `symbols`, `tabs`, `terminal`, `theme`, `version`, `wheel`, and the forms `analyse auto [on\|off]`, `panel <on\|off\|terminal>`, `scope linked [on\|off]` and `temp unit <C\|F\|K>` |
 | A circuit open | Every command |
 
 A command that requires a circuit answers `Open a circuit first.` on the welcome screen.

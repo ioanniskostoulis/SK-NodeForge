@@ -18,12 +18,7 @@
     "plural": "circuits",
     "extension": "nfg",
     "containsMultipleFiles": false,
-    "welcome": {
-      "title": "No circuit open",
-      "newLabel": "New circuit",
-      "openLabel": "Open…",
-      "detail": "or pick one from File › Open example"
-    },
+    "welcome": { "examples": true },
     "tabs": {
       "noun": "circuit",
       "newTitle": "New tab",

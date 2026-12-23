@@ -69,7 +69,10 @@ function save(file: string, elements: CircuitElm[]): void {
   writeFileSync(`tests/components/${file}`, writeXml(c));
 }
 
-// MARK: dragged out with the mouse in eight directions (drag-NN-*.xml), checked for broken geometry
+// =====================================================================================================================
+// DRAGGED PARTS                                                                       @anchor component-gallery.dragged
+// Dragged out with the mouse in eight directions (drag-NN-*.xml), checked for broken geometry.
+// =====================================================================================================================
 
 const DIRECTIONS: [string, number, number][] = [
   ["→", 1, 0], ["←", -1, 0], ["↓", 0, 1], ["↑", 0, -1], ["↘", 1, 1], ["↗", 1, -1], ["↙", -1, 1], ["↖", -1, -1],

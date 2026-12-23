@@ -65,7 +65,9 @@ function customModels(elements: CircuitElm[]): {
   return { diodes: [...diodes], mosfets: [...mosfets], transistors: [...transistors], relays: [...relays], logic: [...logic] };
 }
 
-// MARK: text format
+// =====================================================================================================================
+// TEXT FORMAT                                                                                @anchor writer.text-format
+// =====================================================================================================================
 
 export function writeText(c: Circuit): string {
   const o = c.options;
@@ -148,7 +150,9 @@ export function setScopeElmSpec(e: ScopeElm, s: ScopeSpec): void {
   e.specXml = scopeXml(s);
 }
 
-// MARK: XML format
+// =====================================================================================================================
+// XML FORMAT                                                                                  @anchor writer.xml-format
+// =====================================================================================================================
 
 const escapeAttr = (v: string) => v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
@@ -209,7 +213,9 @@ export function writeXml(c: Circuit): string {
   return tag("cir", root, "", body);
 }
 
-// MARK: NodeForge format (.nfg)
+// =====================================================================================================================
+// NODEFORGE FORMAT (.NFG)                                                               @anchor writer.nodeforge-format
+// =====================================================================================================================
 
 /**
  * The circuit as an .nfg file: the XML format's models and parts under names, the settings, scopes

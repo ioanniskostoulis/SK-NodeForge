@@ -142,7 +142,10 @@ function openWindow(files: OpenedFile[] = []): void {
   }
 }
 
-// MARK: native menu from the renderer's menu definition
+// =====================================================================================================================
+// NATIVE MENU                                                                               @anchor desktop.native-menu
+// Built from the renderer's menu definition.
+// =====================================================================================================================
 
 function installMenu(nodes: MenuNode[]): void {
   // Windows draws the menus in the page; no native menu bar is installed.
@@ -156,7 +159,9 @@ function installMenu(nodes: MenuNode[]): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template as MenuItemConstructorOptions[]));
 }
 
-// MARK: IPC
+// =====================================================================================================================
+// IPC                                                                                               @anchor desktop.ipc
+// =====================================================================================================================
 
 const shellIpcOptions = {
   windows,
@@ -250,7 +255,9 @@ ipcMain.handle("console:verify", async (event, text: string, accurate: boolean, 
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-// MARK: model library
+// =====================================================================================================================
+// MODEL LIBRARY                                                                           @anchor desktop.model-library
+// =====================================================================================================================
 
 const modelsFile = () => join(folders.data, "models.json");
 ipcMain.handle("models:load", async () => {
@@ -304,7 +311,9 @@ ipcMain.handle("models:check", (event, json: string) => new Promise<{ results: M
   trackCheck(event.sender.id, child);
 }));
 
-// MARK: app lifecycle
+// =====================================================================================================================
+// APP LIFECYCLE                                                                           @anchor desktop.app-lifecycle
+// =====================================================================================================================
 
 /** Circuit files among command-line arguments. */
 function argFiles(argv: string[], cwd = process.cwd()): string[] {

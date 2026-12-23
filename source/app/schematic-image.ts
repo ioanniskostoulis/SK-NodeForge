@@ -4,7 +4,7 @@
 // to fill the frame while its lines and labels keep their size on paper, and is written as PNG or JPEG with its resolution
 // recorded in the file (forge-shell's raster-export).
 import type { CircuitElm } from "../engine";
-import { effectiveBackground, type FigureOptions } from "forge-shell/app/export-settings";
+import { effectiveBackground, type FigureOptions, figureTitle } from "forge-shell/app/export-settings";
 import { figureCanvas, type FigureFonts, figureFontsReady, type FigureLayout, figureSizeMm, layoutFigure, titleInk } from "forge-shell/app/figure-style";
 import { canvasBytes } from "forge-shell/app/raster-export";
 import type { TextInk } from "forge-shell/app/text-math";
@@ -58,7 +58,7 @@ export async function schematicImage(model: SimulationModel, options: SchematicI
   const renderer = new SchematicRenderer(model);
   const plotAt = (scale: number): PlotMode => ({ only, fonts, scale, textSize: figure.textSize, designators: options.designators, values: options.values });
   const look = {
-    ...fonts, title: figure.showTitle ? figure.title.trim() : "", titlePt: figure.titleSize,
+    ...fonts, title: figureTitle(figure).trim(), titlePt: figure.titleSize,
     background: effectiveBackground(figure.background, figure.format), border: figure.border,
   };
   const measureCanvas = document.createElement("canvas").getContext("2d")!;

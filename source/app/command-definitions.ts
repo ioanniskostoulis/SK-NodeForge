@@ -24,13 +24,15 @@ const bare = (name: string, group: string, summary: string, more: Partial<Comman
 const valued = (name: string, group: string, summary: string, value: string, more: Partial<CommandDefinition> = {}): DefinedCommand =>
   command({ name, group, summary, alone: { value, summary }, ...more });
 
-// MARK: File
+// =====================================================================================================================
+// FILE                                                                                 @anchor command-definitions.file
+// =====================================================================================================================
 
 const EXPORT = command({
   name: "export", group: "File", summary: "Export the active circuit, or its schematic as an image",
   details: [
     "The browser downloads the export.",
-    "An image is the schematic as a drawing, with the options last chosen in the export window. A selection draws only the selected parts and wires.",
+    "An image is the schematic as a drawing, with this circuit's options: the defaults (settings export-format, export-dpi, export-quality), with what its export window changed. A selection draws only the selected parts and wires.",
   ],
   example: "export png selection",
   options: [
@@ -47,7 +49,9 @@ const SPICE = bare("spice", "File", "Print the active circuit's SPICE netlist");
 const TABS = bare("tabs", "File", "List circuit tabs", { details: ["Tab numbers start at 1. Lists the active tab and unsaved changes."], document: false });
 const TAB = valued("tab", "File", "Switch to a circuit tab", "<number>", { details: ["Use a number from tabs. Switching tabs stops scope audio."], example: "tab 2" });
 
-// MARK: Edit
+// =====================================================================================================================
+// EDIT                                                                                 @anchor command-definitions.edit
+// =====================================================================================================================
 
 const SET = valued("set", "Edit", "Edit a part using inspector property names", "<part> [<property>] [<value>...]", {
   details: [
@@ -114,7 +118,9 @@ const SEED = command({
   options: [option("new", "", "Generate another seed")],
 });
 
-// MARK: View
+// =====================================================================================================================
+// VIEW                                                                                 @anchor command-definitions.view
+// =====================================================================================================================
 
 const SHOW = command({
   name: "show", group: "View", summary: "Configure schematic displays and current markers", document: false,
@@ -126,7 +132,7 @@ const SHOW = command({
     option("current", "dots|arrows|squares", "Animated current markers", { listed: false }),
     option("current steady", "[on|off]", "The stationary band for fast current", { details: ["Controls the stationary band for fast current."] }),
     option("current direction", "on|off", "Direction arrows for fast current", { details: ["Controls the direction arrows of the stationary band."] }),
-    option("voltage", "[on|off]", "Wire voltage coloring"),
+    option("voltage", "[on|off]", "Wire voltage colouring"),
     option("values", "[on|off]", "Component values"),
     option("readout", "[on|off]", "Values under the pointer"),
     option("jumps", "[on|off]", "Bridge unconnected conductor crossings"),
@@ -152,14 +158,16 @@ const ELECTRON = command({
   ],
 });
 const WHEEL = command({
-  name: "wheel", group: "View", summary: "Choose scroll-wheel behavior", document: false,
+  name: "wheel", group: "View", summary: "Choose scroll-wheel behaviour", document: false,
   options: [
     option("zoom", "", "Always zoom with the scroll wheel"),
-    option("auto", "", "Use the automatic scroll behavior"),
+    option("auto", "", "Use the automatic scroll behaviour"),
   ],
 });
 
-// MARK: Scopes
+// =====================================================================================================================
+// SCOPES                                                                             @anchor command-definitions.scopes
+// =====================================================================================================================
 
 const PLOT = command({
   name: "plot", group: "Scopes", summary: "Create graphs and change what they show",
@@ -193,7 +201,7 @@ const PLOT = command({
     option("scale", "<number>", "Show vertical scale settings", {
       details: [
         "The unit is V for voltage, A for current, W for power or C for charge; auto fits the visible data.",
-        "Manual scale applies to time plots and the selected unit. Per-division must be positive; center defaults to 0.",
+        "Manual scale applies to time plots and the selected unit. Per-division must be positive; centre defaults to 0.",
         "Session-only. Without a value, reports automatic or manual settings.",
       ],
       example: "plot scale 1 V 2V 5V",
@@ -244,7 +252,9 @@ const PLOT = command({
   ],
 });
 
-// MARK: Simulation
+// =====================================================================================================================
+// SIMULATION                                                                     @anchor command-definitions.simulation
+// =====================================================================================================================
 
 const RUN = command({
   name: "run", group: "Simulation", summary: "Resume simulation or run for a duration",
@@ -336,9 +346,9 @@ const OP = bare("op", "Simulation", "Find the DC operating point", {
   details: ["Finds a DC operating point and resets simulation time. May fail if no solution is found."],
 });
 const ANALYZE = command({
-  name: "analyze", group: "Simulation", summary: "Report settings or control idle analysis",
+  name: "analyse", group: "Simulation", summary: "Report settings or control idle analysis",
   alone: { value: "", summary: "Report recommended settings" },
-  details: ["Analyze reports recommended settings; apply runs analysis and applies its recommendations."],
+  details: ["Without an option, reports recommended settings; apply runs analysis and applies its recommendations."],
   options: [
     option("apply", "", "Run analysis and apply its recommendations"),
     option("auto", "[on|off]", "Show or change automatic analysis", {
@@ -350,7 +360,9 @@ const ANALYZE = command({
   ],
 });
 
-// MARK: Analysis
+// =====================================================================================================================
+// ANALYSIS                                                                         @anchor command-definitions.analysis
+// =====================================================================================================================
 
 const DCSWEEP = valued("dcsweep", "Analysis", "Sweep a source's DC value and plot the results", "<source> <start> <stop> <step> <quantity>...", {
   details: [
@@ -361,7 +373,7 @@ const DCSWEEP = valued("dcsweep", "Analysis", "Sweep a source's DC value and plo
 });
 const AC = valued("ac", "Analysis", "Sweep a source's AC frequency and plot a Bode plot", "<source> <fstart> <fstop> [<points>] <quantity>...", {
   details: [
-    "Small-signal analysis (SPICE's .ac): linearizes the circuit at its operating point and drives it with 1 V (or 1 A) of the source at each frequency, 20 points per decade unless given, on a copy of the circuit: the running simulation is left as it is.",
+    "Small-signal analysis (SPICE's .ac): linearises the circuit at its operating point and drives it with 1 V (or 1 A) of the source at each frequency, 20 points per decade unless given, on a copy of the circuit: the running simulation is left as it is.",
     "Plots each voltage (V(R2), Vgs(M1) and others, as in plot) in a new scope as a Bode plot: magnitude in dB (relative to 1 V) on the left, phase in degrees dashed on the right. The AC sweep item in a source's right-click menu writes the command for you to edit. NodeForge solver; the result isn't saved with the circuit.",
   ],
   example: "ac V1 10 1Meg V(R2)",

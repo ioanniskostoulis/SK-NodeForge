@@ -28,7 +28,9 @@ export interface SpiceFunc {
   body: Expr;
 }
 
-// MARK: parsing
+// =====================================================================================================================
+// PARSING                                                                                          @anchor expr.parsing
+// =====================================================================================================================
 
 const NUMBER = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?[a-zA-Zµ]*/;
 const IDENT = /^[A-Za-z_][\w.$#]*/;
@@ -150,7 +152,9 @@ export function parseExpr(text: string): Expr {
   return e;
 }
 
-// MARK: parameters
+// =====================================================================================================================
+// PARAMETERS                                                                                    @anchor expr.parameters
+// =====================================================================================================================
 
 /** Parameter values by (lower-case) name, looked up through enclosing scopes. */
 export class ParamScope {
@@ -182,7 +186,9 @@ export class ParamScope {
   }
 }
 
-// MARK: binding and folding
+// =====================================================================================================================
+// BINDING AND FOLDING                                                                  @anchor expr.binding-and-folding
+// =====================================================================================================================
 
 /** The variables a bound expression reads: node voltages and branch currents, by index. */
 export interface Variables {
@@ -278,7 +284,9 @@ function fold(e: Expr): Expr {
   }
 }
 
-// MARK: functions
+// =====================================================================================================================
+// FUNCTIONS                                                                                      @anchor expr.functions
+// =====================================================================================================================
 
 /** x^y as ngspice: a negative base with a non-integer power uses |x|. */
 function power(x: number, y: number): number {
@@ -373,7 +381,9 @@ const H = {
   limit: FUNCS.limit.fn, iff: FUNCS.if.fn, table, tableSlope,
 };
 
-// MARK: derivatives
+// =====================================================================================================================
+// DERIVATIVES                                                                                  @anchor expr.derivatives
+// =====================================================================================================================
 
 const n = (v: number): Expr => ({ k: "num", v });
 const add = (a: Expr, b: Expr) => fold({ k: "bin", op: "+", a, b });
@@ -513,7 +523,9 @@ export function reads(e: Expr, i: number): boolean {
   }
 }
 
-// MARK: compiling
+// =====================================================================================================================
+// COMPILING                                                                                      @anchor expr.compiling
+// =====================================================================================================================
 
 /** A compiled expression: its value from the variables, the time and the temperature (°C). */
 export type Compiled = (x: Float64Array, time: number, temper: number) => number;

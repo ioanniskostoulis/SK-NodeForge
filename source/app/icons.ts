@@ -4,6 +4,7 @@
 // and CAD palettes; edit/view actions are the shell's line icons (16×16).
 
 import { BUTTON_GLYPHS, UI_ICONS } from "forge-shell/app/tool-icons";
+import { arrowhead } from "forge-shell/app/icon-kit";
 import { inductorCurves } from "./geom";
 
 const inductorPath = "M0 8H3" + inductorCurves(20, 4).map((curve) =>
@@ -61,10 +62,10 @@ export const partGroups: PartTool[][] = [
     { id: "diode", name: "Diode", classes: ["DiodeElm"], shortcut: "d", icon: part('<path d="M0 8H26M9 3L16 8L9 13ZM16 3V13"/>') },
     { id: "zener", name: "Zener diode", classes: ["ZenerElm"], shortcut: "z", icon: part('<path d="M0 8H26M9 3L16 8L9 13ZM14 1.5L16 3V13L18 14.5"/>') },
     { id: "led", name: "LED", classes: ["LEDElm"], shortcut: "l", icon: part('<path d="M0 8H6.5M19.5 8H26M6.5 8H10M16 8H19.5M10 5L16 8L10 11ZM16 5V11"/><circle cx="13" cy="8" r="6.5"/>') },
-    { id: "npn", name: "NPN transistor", classes: ["NTransistorElm"], shortcut: "t", icon: part('<path d="M2 8H10M10 2V14M10 5.5L17 1M10 10.5L17 15M13.5 14.5L17 15L15.5 11.8"/>') },
-    { id: "pnp", name: "PNP transistor", classes: ["PTransistorElm"], shortcut: "p", icon: part('<path d="M2 8H10M10 2V14M10 5.5L17 1M10 10.5L17 15M10.5 10.8L10 10.5L13.6 10.1"/>') },
-    { id: "nmos", name: "N-MOSFET", classes: ["NMosfetElm"], shortcut: "f", icon: part('<path d="M2 13H8V3M11 2V14M11 3.5H18V0M11 12.5H18V16M11 8H18M13.5 6L11.5 8L13.5 10"/>') },
-    { id: "pmos", name: "P-MOSFET", classes: ["PMosfetElm"], shortcut: "F", icon: part('<path d="M2 13H8V3M11 2V14M11 3.5H18V0M11 12.5H18V16M11 8H18M15.5 6L17.5 8L15.5 10"/>') },
+    { id: "npn", name: "NPN transistor", classes: ["NTransistorElm"], shortcut: "t", icon: part(`<path d="M2 8H10M10 2V14M10 5.5L17 1M10 10.5L17 15${arrowhead({ x: 17, y: 15 }, { x: 10, y: 10.5 })}"/>`) },
+    { id: "pnp", name: "PNP transistor", classes: ["PTransistorElm"], shortcut: "p", icon: part(`<path d="M2 8H10M10 2V14M10 5.5L17 1M10 10.5L17 15${arrowhead({ x: 10, y: 10.5 }, { x: 17, y: 15 })}"/>`) },
+    { id: "nmos", name: "N-MOSFET", classes: ["NMosfetElm"], shortcut: "f", icon: part(`<path d="M2 13H8V3M11 2V14M11 3.5H18V0M11 12.5H18V16M11 8H18${arrowhead({ x: 11.5, y: 8 }, { x: 18, y: 8 })}"/>`) },
+    { id: "pmos", name: "P-MOSFET", classes: ["PMosfetElm"], shortcut: "F", icon: part(`<path d="M2 13H8V3M11 2V14M11 3.5H18V0M11 12.5H18V16M11 8H18${arrowhead({ x: 17.5, y: 8 }, { x: 11, y: 8 })}"/>`) },
     { id: "fuse", name: "Fuse", classes: ["FuseElm"], shortcut: "u", icon: part('<path d="M0 8H26M6 4H20V12H6Z"/>') },
     { id: "opamp", name: "Op amp", classes: ["OpAmpElm"], shortcut: "a", icon: part('<path d="M6 1L21 8L6 15ZM0 4.5H6M0 11.5H6M21 8H26M7.5 4.5H10.5M7.5 11.5H10.5M9 10V13"/>') },
   ],

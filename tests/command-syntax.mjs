@@ -12,13 +12,13 @@ const bundle = await build({
     export { checkCommandSyntax } from "forge-shell/app/command-help";
     export { blockConformance } from "forge-shell/app/conformance";
     export { settingsPages as shellSettingsPages } from "forge-shell/app/settings-block";
-    export { NODEFORGE_SETTINGS } from "./source/app/settings-definition";
+    export { NODEFORGE_SETTINGS, exportSections } from "./source/app/settings-definition";
     export { createTerminalPreferences } from "forge-shell/app/terminal-preferences";
     export { checkTipWording } from "forge-shell/app/tips";
     export { runSharedCommand } from "forge-shell/app/shared-commands";`, resolveDir: ".", loader: "ts" },
   bundle: true, platform: "node", format: "esm", write: false, logLevel: "error",
 });
-const { CONSOLE_COMMANDS, SCOPE_SUBCOMMANDS, PLOT_SUBCOMMANDS, helpCatalog, buildMenus, BLOCKS, ENVIRONMENT, forgeApp, checkCommandSyntax, blockConformance, shellSettingsPages, NODEFORGE_SETTINGS, createTerminalPreferences, checkTipWording, runSharedCommand } =
+const { CONSOLE_COMMANDS, SCOPE_SUBCOMMANDS, PLOT_SUBCOMMANDS, helpCatalog, buildMenus, BLOCKS, ENVIRONMENT, forgeApp, checkCommandSyntax, blockConformance, shellSettingsPages, NODEFORGE_SETTINGS, exportSections, createTerminalPreferences, checkTipWording, runSharedCommand } =
   await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString("base64")}`);
 
 const problems = [];
@@ -41,12 +41,14 @@ const settingsPages = shellSettingsPages(NODEFORGE_SETTINGS, {
   terminal: { fontSize: () => 12, setFontSize: () => {}, preferences: createTerminalPreferences() },
   editor: null,
   health: null,
+  figures: { font: { value: () => "Libertinus Serif", set: () => {}, default: "Libertinus Serif" }, mathFont: { value: () => "Libertinus Math", set: () => {}, default: "Libertinus Math" } },
+  export: { value: () => "ask", set: () => {}, default: "ask", figure: { value: () => ({ format: "png", dpi: 300, quality: 92 }), set: () => {}, formats: ["png", "jpeg"] } },
   updates: { info: { productName: "NodeForge", legalName: "SK NodeForge", purpose: "circuit simulator", logo: "", version: "0.0.0", summary: "a circuit simulator", author: "Ioannis Kostoulis", family: "SK Forge", authorUrl: "", repository: "ioanniskostoulis/SK-NodeForge" },
     platform: null, install: null, prepare: null, onProgress: null, request: null, storageKey: "nodeforge.updates" },
 });
 const menuState = { canUndo: false, canRedo: false, hasSelection: false, tool: null, hasDocument: true, recent: [] };
 const menus = buildMenus([], { root: [] }, true, menuState);
-assert.deepEqual(blockConformance({ blocks: BLOCKS, environment: ENVIRONMENT, catalog: helpCatalog, menus, settingsPages }), []);
+assert.deepEqual(blockConformance({ blocks: BLOCKS, environment: ENVIRONMENT, catalog: helpCatalog, menus, settingsPages, exports: [{ name: "Image", sections: exportSections() }] }), []);
 
 // settings <key> [value|reset] and settings list run over the Settings pages, so the Terminal hands the shell the pages
 // themselves: page ids alone only open pages, and settings image-dpi 300 answered "No settings page"

@@ -25,9 +25,6 @@ export type ScopeSwitch = "audio" | "trigger" | "db" | "auto";
  */
 export type ScopePanel = "audio" | "trigger" | "scale" | "plot" | "measure";
 
-/** The scope pane's sentence while no scope is open. */
-export const SCOPES_EMPTY = "No scopes. Right-click a component and choose View in scope.";
-
 /**
  * Measurement cursors (A and B: click to place, drag to move; Δt, 1/Δt, values and differences).
  * The hover readout remains available between cursor placements.
@@ -638,7 +635,7 @@ function chipsOf(scope: ScopeRuntime, host: ScopeHost): ScopeChip[] {
     label: "Auto", width: 34, run: toggle("auto"), menu: fft ? undefined : panel("scale"),
     on: timePlot ? view.autoY : xy ? scope.xyAuto : !view.fftX && !view.fftY,
     tip: timePlot ? "Fit the vertical axis to the visible data. Right-click to set the scale."
-      : xy ? "Fit and center the figure gathered so far. Off: the origin in the middle. Right-click to set the scale."
+      : xy ? "Fit and centre the figure gathered so far. Off: the origin in the middle. Right-click to set the scale."
         : "Fit the spectrum: from 0 Hz past its content, up to its peak. Off: keep the view.",
   });
   return chips;

@@ -295,7 +295,7 @@ export class SchematicRenderer {
       const data = scopeGraph(scope, this.model, Math.max(1, box.w * k - 64));
       ctx.translate(box.x, box.y);
       ctx.scale(1 / k, 1 / k);
-      if (data) drawGraph(ctx, { x: 0, y: 0, w: box.w * k, h: box.h * k }, data, palette);
+      if (data) drawGraph(ctx, { x: 0, y: 0, w: box.w * k, h: box.h * k }, data, palette, null, this.plot ? { textSize: this.plot.textSize } : {});
     });
     ctx.restore();
     ctx.strokeStyle = palette.title;

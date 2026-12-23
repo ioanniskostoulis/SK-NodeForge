@@ -1,6 +1,6 @@
 // The order of every list of choices NodeForge defines (GUIDELINES-CORE.md, Order of a list; OPEN-220): each has its kind
 // here, and a natural one is checked in the order it is shown. NodeForge has no list of names of its own: the model list is
-// Custom, then the makers in groups, and fonts are the shell's.
+// the makers in groups with Custom…, which the shell places last, and fonts are the shell's.
 import "./browser-stubs";
 import assert from "node:assert/strict";
 import { test } from "node:test";

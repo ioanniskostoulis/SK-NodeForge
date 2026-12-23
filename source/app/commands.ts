@@ -20,7 +20,7 @@ export const STANDARD: StandardAction[] = [
   "app.settings",
   "edit.undo", "edit.redo", "edit.cut", "edit.copy", "edit.paste", "edit.duplicate", "edit.delete", "edit.selectAll",
   "view.zoomIn", "view.zoomOut", "view.fit", "view.actualSize", "view.inspector", "view.bottomPanel",
-  "about", "about.whatsNew", "about.shortcuts", "about.licenses",
+  "about", "about.whatsNew", "about.shortcuts", "about.licenses", "about.support",
 ];
 export const isStandardAction = (id: string): id is StandardAction => (STANDARD_ACTIONS as readonly string[]).includes(id) && STANDARD.includes(id as StandardAction);
 /** The standard item's label and key, as the registry records them. */
@@ -249,7 +249,7 @@ export const MENU_ONLY_COMMANDS: MenuCommandSpec[] = [
   { id: "file.export-spice", label: "SPICE netlist…" },
   { id: "file.export-selection-image", label: "Selection as image…" },
   { id: "sim.recommend", label: "Recommend settings…" },
-  { id: "sim.background-analysis", label: "Analyze circuits in background" },
+  { id: "sim.background-analysis", label: "Analyse circuits in background" },
   { id: "models.library", label: "Model library…" },
 ];
 
@@ -276,7 +276,7 @@ export const NO_CIRCUIT_COMMANDS = new Set([
 
 export function availableWithoutCircuit(name: string, arg = ""): boolean {
   if (NO_CIRCUIT_COMMANDS.has(name)) return true;
-  if (name === "analyze") return /^auto(?: (?:on|off))?$/.test(arg);
+  if (name === "analyse") return /^auto(?: (?:on|off))?$/.test(arg);
   if (name === "scope") return /^linked(?: (?:on|off))?$/.test(arg);
   if (name === "temp") return /^unit\s+(?:°?[CFK]|celsius|fahrenheit|kelvin)$/i.test(arg);
   if (name === "panel") return /^(on|off|terminal)$/.test(arg);
@@ -288,13 +288,13 @@ export function completeConsole(line: string, parts: string[], models: string[] 
   const words = line.trimStart().split(/\s+/);
   const partial = words.pop() ?? "";
   const welcome = context.noCircuit;
-  const rootNames = welcome ? [...NO_CIRCUIT_COMMANDS, "analyze", "panel", "scope", "temp"].sort() : HELP_COMMANDS.map((c) => c.name);
+  const rootNames = welcome ? [...NO_CIRCUIT_COMMANDS, "analyse", "panel", "scope", "temp"].sort() : HELP_COMMANDS.map((c) => c.name);
   if (welcome && words.length && words[0] !== "help" && !rootNames.includes(words[0])) return [];
   if (welcome && words[0] === "help" && words.length > 1) return [];
   if (welcome && words.length) {
     const [name, action] = words;
-    if (["analyze", "scope", "temp", "panel"].includes(name)) {
-      const choices = name === "analyze" ? words.length === 1 ? ["auto"] : action === "auto" && words.length === 2 ? ["on", "off"] : []
+    if (["analyse", "scope", "temp", "panel"].includes(name)) {
+      const choices = name === "analyse" ? words.length === 1 ? ["auto"] : action === "auto" && words.length === 2 ? ["on", "off"] : []
         : name === "scope" ? words.length === 1 ? ["linked"] : action === "linked" && words.length === 2 ? ["on", "off"] : []
         : name === "temp" ? words.length === 1 ? ["unit"] : action === "unit" && words.length === 2 ? ["C", "F", "K", "celsius", "fahrenheit", "kelvin"] : []
         : words.length === 1 ? ["on", "off", "terminal"] : [];
@@ -343,7 +343,7 @@ export function completeConsole(line: string, parts: string[], models: string[] 
     choices = [...new Set(CONSOLE_COMMANDS.find((c) => c.name === topic)?.subcommands?.map((c) => c.syntax.split(" ")[1]).filter((c) => c && /^[a-z]/i.test(c)) ?? [])];
   }
   else if (words[0] === "scope" && words[1] === "linked" && words.length === 2) choices = ["on", "off"];
-  else if (words[0] === "analyze" && words[1] === "auto" && words.length === 2) choices = ["on", "off"];
+  else if (words[0] === "analyse" && words[1] === "auto" && words.length === 2) choices = ["on", "off"];
   else if (words[0] === "show" && words.length === 3 && words[1] === "current" && ["direction", "steady"].includes(words[2])) choices = ["on", "off"];
   else if (words[0] === "show" && words.length === 2) choices = words[1] === "current" ? ["on", "off", "dots", "arrows", "squares", "steady", "direction"] : ["on", "off"];
   else if (words.length === 1) choices = CONSOLE_COMMANDS.find((c) => c.name === words[0])?.choices ?? [];
