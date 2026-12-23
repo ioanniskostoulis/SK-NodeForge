@@ -149,7 +149,7 @@ export function defineNodeForgeMenuBar(draw: DrawItem[], library: Library): Node
       help: [],
     },
     menus: [
-      { id: "draw", name: "Draw", items: [toggle("draw.select", () => current.tool === null, "document"), separator, ...drawItems(draw)] },
+      { id: "draw", name: "Draw", items: [toggle("draw.select", () => current.tool === null, "document"), toggle("draw.right-angle-wires", () => settings.rightAngleWires, "document"), separator, ...drawItems(draw)] },
       { id: "scopes", name: "Scopes", items: [
         action("scopes.stack"), action("scopes.unstack"), action("scopes.combine"), action("scopes.separate"),
         separator,

@@ -211,6 +211,7 @@ export const MENU_ONLY_COMMANDS: MenuCommandSpec[] = [
   { id: "edit.flip-v", label: "Flip vertical" },
   { id: "edit.properties", label: "Properties" },
   { id: "draw.select", label: "Select", hint: "Escape" },
+  { id: "draw.right-angle-wires", label: "Right-angle wires" },
   { id: "scopes.add", label: "View selected part in scope" },
   { id: "scopes.stack", label: "Stack all" },
   { id: "scopes.unstack", label: "Unstack all" },

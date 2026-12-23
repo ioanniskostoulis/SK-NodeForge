@@ -132,6 +132,7 @@ The menus appear in the order File, Edit, View, Draw, Scopes, Simulation, Help; 
 | View | `view.temperature.k` | Temperature unit › Kelvin (K) |  | Always | The unit is K | Enabled |
 | View | `view.wheel-zooms` | Scroll wheel always zooms |  | Always | The wheel always zooms | Enabled |
 | Draw | `draw.select` | Select | ⎋ | A circuit is open | No part tool is active | Disabled |
+| Draw | `draw.right-angle-wires` | Right-angle wires |  | A circuit is open | A diagonal wire is drawn as an L | Disabled |
 | Scopes | `scopes.stack` | Stack all |  | A circuit is open |  | Disabled |
 | Scopes | `scopes.unstack` | Unstack all |  | A circuit is open |  | Disabled |
 | Scopes | `scopes.combine` | Combine all |  | A circuit is open |  | Disabled |

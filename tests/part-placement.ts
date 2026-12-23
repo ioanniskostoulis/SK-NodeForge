@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createNew, CrossSwitchElm, DFlipFlopElm, TimerElm, CustomTransformerElm, GroundElm, GyratorElm, LineElm, PushSwitchElm, RailElm, ResistorElm, SwitchElm, TransformerElm, WireElm } from "../source/engine";
-import { addPart, alignAxis, EndpointOperation, rotateSelection, partEndAtMinimumSpan } from "../source/app/document";
+import { addPart, addWire, alignAxis, EndpointOperation, rotateSelection, partEndAtMinimumSpan } from "../source/app/document";
 import type { SimulationModel } from "../source/app/model";
 
 test("ground keeps one grid step, including when its handle reaches the other end", () => {
@@ -277,4 +277,13 @@ test("a transformer's core sits in the middle between its leads, its handles at 
     for (const p of [h.top, h.bottom]) assert.ok(e.ptCore.some((q) => Math.abs(q.x - p.x) <= 2 && Math.abs(q.y - p.y) <= 2), `${C.name}: handle on the core's end`);
     assert.deepEqual(Array.from({ length: e.getPostCount() }, (_, i) => e.getPost(i)), posts);
   }
+});
+
+test("a diagonal wire becomes an L, or stays one diagonal wire with right-angle wires off (OPEN-357)", () => {
+  const model = { circuit: { elements: [], options: { smallGrid: false } }, geometryChanged() {} } as unknown as SimulationModel;
+  const ends = (wires: { x: number; y: number; x2: number; y2: number }[]) => wires.map((w) => [w.x, w.y, w.x2, w.y2]);
+  assert.deepEqual(ends(addWire(model, 0, 0, 64, 32)), [[0, 0, 64, 0], [64, 0, 64, 32]]);
+  assert.deepEqual(ends(addWire(model, 0, 0, 64, 32, false)), [[0, 0, 64, 32]]);
+  assert.deepEqual(ends(addWire(model, 0, 0, 64, 0)), [[0, 0, 64, 0]]);
+  assert.equal(model.circuit.elements.length, 4);
 });
