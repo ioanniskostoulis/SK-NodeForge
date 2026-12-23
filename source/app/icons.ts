@@ -40,6 +40,8 @@ export interface PartTool {
 export const partGroups: PartTool[][] = [
   [
     { id: "wire", name: "Wire", classes: ["WireElm"], shortcut: "w", icon: part('<path d="M3 12L23 4"/><circle cx="3" cy="12" r="1.5"/><circle cx="23" cy="4" r="1.5"/>') },
+    // the two legs of the right triangle whose hypotenuse is the wire's icon
+    { id: "routed-wire", name: "Routed wire", classes: ["RoutedWireElm"], shortcut: "W", icon: part('<path d="M3 12H23V4"/><circle cx="3" cy="12" r="1.5"/><circle cx="23" cy="4" r="1.5"/>') },
     { id: "resistor", name: "Resistor", classes: ["ResistorElm"], shortcut: "r", icon: part('<path d="M0 8H5l1-3 2 6 2-6 2 6 2-6 2 6 2-6 2 6 1-3H26"/>') },
     { id: "capacitor", name: "Capacitor", classes: ["CapacitorElm"], shortcut: "c", icon: part('<path d="M0 8H11M15 8H26M11 2V14M15 2V14"/>') },
     { id: "inductor", name: "Inductor", classes: ["InductorElm"], shortcut: "L", icon: part(`<path d="${inductorPath}"/>`) },

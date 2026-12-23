@@ -53,7 +53,7 @@ export function toolStripParts(draw: DrawItem[], run: (id: string) => void): Too
   };
   const rotate = menuCommand("edit.rotate-cw");
   const rotateTool: ToolbarEntry = { type: "tool", id: "edit.rotate-cw", icon: actionIcons.rotate, iconWidth: null, label: rotate.label, shortcut: rotate.key ?? rotate.hint ?? null, disabled: true, use: "action", active: false };
-  // Keep the five basic parts visible; each remaining family opens a compact picker.
+  // Keep the basic parts visible; each remaining family opens a compact picker.
   const basic: ToolbarEntry[] = BASIC_PARTS.map((id) => ({ type: "tool", ...partTool(basicTools.get(id)!) }));
   const families = PALETTE_GROUPS.map(({ name, classes }) => {
     const members = classes.map((className) => parts.get(className));
@@ -84,7 +84,7 @@ export function toolStripParts(draw: DrawItem[], run: (id: string) => void): Too
       toolbar.setEnabled("redo", state.canRedo);
       for (const id of ["cut", "copy", "duplicate", "edit.rotate-cw", "delete"]) toolbar.setEnabled(id, state.hasSelection);
       const current = state.tool ? `tool:${state.tool}` : "pointer";
-      // a part placed from the Draw menu that has no tile on the toolbar (Routed wire): no tile stays marked
+      // a part placed from the Draw menu that has no tile on the toolbar: no tile stays marked
       if (current !== "pointer" && !toolClasses.has(current)) {
         if (toolbar.active && toolbar.active !== "pointer") toolbar.setActive(toolbar.active, false);
       } else if (toolbar.active !== current) toolbar.setActive(current, true);
@@ -93,4 +93,4 @@ export function toolStripParts(draw: DrawItem[], run: (id: string) => void): Too
   };
 }
 
-const BASIC_PARTS = ["wire", "resistor", "capacitor", "inductor", "ground"];
+const BASIC_PARTS = ["wire", "routed-wire", "resistor", "capacitor", "inductor", "ground"];

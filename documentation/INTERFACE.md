@@ -165,7 +165,7 @@ The shortcuts of Windows use Ctrl in place of ⌘.
 | Edit | Cut, Copy, Paste, Duplicate, Rotate, Delete | The action with its shortcut, such as `Duplicate (⌘D)` |
 | View | Zoom out, Zoom in, Fit | `Zoom out (⌘-)`, `Zoom in (⌘=)`, `Fit (⌘0)` |
 | Select | Select | `Select (⎋): drag components to move them or empty space to select.` |
-| Basic parts | Wire, Resistor, Capacitor, Inductor, Ground | `Resistor (R): click or drag to place.` |
+| Basic parts | Wire, Routed wire, Resistor, Capacitor, Inductor, Ground | `Resistor (R): click or drag to place.` |
 | Part families | Switches and protection, Sources, Active parts, Transformers, Logic gates | The family name; the menu of each flyout lists the parts with their shortcuts |
 
 ## 7. Terminal
