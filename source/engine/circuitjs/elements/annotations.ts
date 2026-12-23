@@ -508,6 +508,12 @@ export class RoutedWireElm extends WireElm {
     if (rp && rp.length >= 2) {
       const first = rp[0], last = rp[rp.length - 1];
       if (first.x === this.x && first.y === this.y && last.x === this.x2 && last.y === this.y2) return;
+      // the whole wire moved: the route moves with it, unchanged
+      const dx = this.x - first.x, dy = this.y - first.y;
+      if (this.x2 - last.x === dx && this.y2 - last.y === dy) {
+        this.routePoints = [this.point1, ...rp.slice(1, -1).map((p) => pt(p.x + dx, p.y + dy)), this.point2];
+        return;
+      }
       // an end moved: keep the inner route and connect the new ends to it
       const inner = rp.slice(1, -1);
       if (inner.length) {

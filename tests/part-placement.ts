@@ -308,3 +308,18 @@ test("a routed wire is hit along its route, not the straight line between its en
   assert.equal(distanceToElement(66, 32, wire), 2);
   assert.ok(distanceToElement(32, 32, wire) >= 32, "the diagonal between the ends is empty");
 });
+
+test("a routed wire moved as a whole keeps its route; dragging one end still reroutes (DEF-215)", () => {
+  const route = (e: RoutedWireElm) => e.routePoints!.map((p) => [p.x, p.y]);
+  const u = new RoutedWireElm(0, 0, 64, 0, 0);
+  u.routePoints = [pt(0, 0), pt(0, 32), pt(64, 32), pt(64, 0)];
+  u.setPoints();
+  // a fast drag lands far from where it started, in one step or several
+  u.setPosition(160, 96, 224, 96);
+  assert.deepEqual(route(u), [[160, 96], [160, 128], [224, 128], [224, 96]]);
+  u.setPosition(176, 80, 240, 80);
+  u.setPosition(-48, 16, 16, 16);
+  assert.deepEqual(route(u), [[-48, 16], [-48, 48], [16, 48], [16, 16]]);
+  u.setPosition(-48, 16, 16, -16);
+  assert.deepEqual(route(u), [[-48, 16], [-48, 48], [16, 48], [16, -16]], "one end moved: the bends stay");
+});
