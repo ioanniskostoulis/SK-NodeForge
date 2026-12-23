@@ -84,7 +84,10 @@ export function toolStripParts(draw: DrawItem[], run: (id: string) => void): Too
       toolbar.setEnabled("redo", state.canRedo);
       for (const id of ["cut", "copy", "duplicate", "edit.rotate-cw", "delete"]) toolbar.setEnabled(id, state.hasSelection);
       const current = state.tool ? `tool:${state.tool}` : "pointer";
-      if (toolbar.active !== current) toolbar.setActive(current, true);
+      // a part placed from the Draw menu that has no tile on the toolbar (Routed wire): no tile stays marked
+      if (current !== "pointer" && !toolClasses.has(current)) {
+        if (toolbar.active && toolbar.active !== "pointer") toolbar.setActive(toolbar.active, false);
+      } else if (toolbar.active !== current) toolbar.setActive(current, true);
       toolbar.setMode(state.tool ? modeLabel("Place", toolName ?? state.tool) : "Select");
     },
   };

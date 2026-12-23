@@ -34,6 +34,7 @@ const runs = [
   ["scripts/test-console.mjs"],
   ["scripts/test-current-flow.mjs"],
   ["tests/scope-layout.mjs"],
+  ["tests/tool-strip-active.mjs"],
   ["tests/wire-jumps.mjs"],
   ["tests/audio-capture.mjs"],
   ["tests/scope-math.mjs"],
