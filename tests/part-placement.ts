@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createNew, CrossSwitchElm, DFlipFlopElm, TimerElm, CustomTransformerElm, GroundElm, GyratorElm, LineElm, PushSwitchElm, RailElm, ResistorElm, SwitchElm, TransformerElm, WireElm } from "../source/engine";
+import { createNew, CrossSwitchElm, DFlipFlopElm, TimerElm, CustomTransformerElm, GroundElm, GyratorElm, LineElm, PushSwitchElm, RailElm, ResistorElm, RoutedWireElm, SwitchElm, TransformerElm, WireElm } from "../source/engine";
 import { addPart, addWire, alignAxis, EndpointOperation, rotateSelection, partEndAtMinimumSpan } from "../source/app/document";
 import type { SimulationModel } from "../source/app/model";
+import { pt } from "../source/engine/circuitjs/core/geometry";
 
 test("ground keeps one grid step, including when its handle reaches the other end", () => {
   const ground = createNew(GroundElm, 0, 0);
@@ -286,4 +287,23 @@ test("a diagonal wire becomes an L, or stays one diagonal wire with right-angle 
   assert.deepEqual(ends(addWire(model, 0, 0, 64, 32, false)), [[0, 0, 64, 32]]);
   assert.deepEqual(ends(addWire(model, 0, 0, 64, 0)), [[0, 0, 64, 0]]);
   assert.equal(model.circuit.elements.length, 4);
+});
+
+test("a routed wire whose end is dragged past its corner doesn't leave the old corner behind", () => {
+  const route = (e: RoutedWireElm) => e.routePoints!.map((p) => [p.x, p.y]);
+  const wire = new RoutedWireElm(64, 16, 64, 16, 0);
+  wire.setPoints();
+  for (const [x, y] of [[80, 32], [96, 64], [128, 96], [96, 160], [64, 224], [32, 200]]) {
+    wire.x2 = x; wire.y2 = y; wire.setPoints();
+  }
+  assert.deepEqual(route(wire), [[64, 16], [32, 16], [32, 200]]);
+  wire.x2 = 64; wire.y2 = 200; wire.setPoints();
+  assert.deepEqual(route(wire), [[64, 16], [64, 200]]);
+
+  // a U drawn on purpose keeps its bends when an end moves
+  const u = new RoutedWireElm(0, 0, 64, 0, 0);
+  u.routePoints = [pt(0, 0), pt(0, 32), pt(64, 32), pt(64, 0)];
+  u.setPoints();
+  u.y2 = -16; u.setPoints();
+  assert.deepEqual(route(u), [[0, 0], [0, 32], [64, 32], [64, -16]]);
 });

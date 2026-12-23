@@ -511,7 +511,7 @@ export class RoutedWireElm extends WireElm {
       // an end moved: keep the inner route and connect the new ends to it
       const inner = rp.slice(1, -1);
       if (inner.length) {
-        this.routePoints = [this.point1, ...manhattan(this.point1, inner[0]), ...inner, ...manhattan(inner[inner.length - 1], this.point2), this.point2];
+        this.routePoints = tidyRoute([this.point1, ...manhattan(this.point1, inner[0]), ...inner, ...manhattan(inner[inner.length - 1], this.point2), this.point2]);
         return;
       }
     }
@@ -531,6 +531,27 @@ export class RoutedWireElm extends WireElm {
   override xmlText(): string {
     return (this.routePoints ?? []).map((p) => `${p.x},${p.y}`).join(";");
   }
+}
+
+/**
+ * The route without repeated points or points in the middle of a straight run, so an end moved
+ * past a corner doesn't leave the old corner behind as a stub the wire doubles back over.
+ * The ends are kept.
+ */
+function tidyRoute(points: GridPoint[]): GridPoint[] {
+  const out: GridPoint[] = [];
+  for (const p of points) {
+    const last = out[out.length - 1];
+    if (last && last.x === p.x && last.y === p.y) continue;
+    out.push(p);
+    // drop the middle of three points on one horizontal or vertical line, then check again backwards
+    while (out.length >= 3) {
+      const [a, b, c] = out.slice(-3);
+      if (!((a.x === b.x && b.x === c.x) || (a.y === b.y && b.y === c.y))) break;
+      out.splice(out.length - 2, 1);
+    }
+  }
+  return out.length >= 2 ? out : [points[0], points[points.length - 1]];
 }
 
 /** The corner between two points, if they aren't on a line. */
