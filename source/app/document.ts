@@ -282,12 +282,6 @@ export function addPart(model: SimulationModel, C: ElmClass, x1: number, y1: num
   return e;
 }
 
-/** Wires drawn diagonally become an L: horizontal first, then vertical. */
-export function addWire(model: SimulationModel, x1: number, y1: number, x2: number, y2: number): CircuitElm[] {
-  if (x1 === x2 || y1 === y2) return [addPart(model, WireElm, x1, y1, x2, y2)];
-  return [addPart(model, WireElm, x1, y1, x2, y1), addPart(model, WireElm, x2, y1, x2, y2)];
-}
-
 export function deleteSelection(model: SimulationModel): void {
   model.circuit.elements = model.circuit.elements.filter((e) => !model.selection.has(e));
   model.selection.clear();

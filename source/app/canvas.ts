@@ -2,7 +2,7 @@
 
 import { type CircuitElm, type ElmClass, PlaceholderElm, SwitchElm, WireElm } from "../engine";
 import {
-  addPart, addWire, ChipLeadResizeOperation, dragPart, type CircuitDocument, defaultEnd, EndpointOperation, gridSize, MoveOperation, removeDegenerate, snap, TransformerLeadOperation, TransformerResizeOperation,
+  addPart, ChipLeadResizeOperation, dragPart, type CircuitDocument, defaultEnd, EndpointOperation, gridSize, MoveOperation, removeDegenerate, snap, TransformerLeadOperation, TransformerResizeOperation,
 } from "./document";
 import { chipLeadHandles, isLeadPart, type LeadPart } from "./chip-handles";
 import { partHandles, selectionHandlePoints } from "./part-handles";
@@ -431,12 +431,6 @@ export class CanvasView {
       // a click: the part's default size
       const [x2, y2] = defaultEnd(cls, elm.x, elm.y);
       dragPart(elm, cls, elm.x, elm.y, x2, y2, gridSize(m));
-    }
-    if (elm instanceof WireElm && elm.x !== elm.x2 && elm.y !== elm.y2) {
-      m.circuit.elements.splice(m.circuit.elements.indexOf(elm), 1);
-      const wires = addWire(m, elm.x, elm.y, elm.x2, elm.y2);
-      m.selection.clear();
-      for (const w of wires) m.selection.add(w);
     }
     removeDegenerate(m);
     this.doc.endChange(m.circuit.elements.length > countBefore);
