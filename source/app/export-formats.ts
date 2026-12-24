@@ -6,8 +6,6 @@ import type { ExportFormat } from "forge-shell/app/export-plan";
 export type ImageFormat = "png" | "jpeg" | "svg";
 /** The formats a schematic is drawn in: pictures in pixels, and SVG drawn once more into the shell's svgContext. */
 export const IMAGE_FORMATS: readonly ImageFormat[] = ["png", "jpeg", "svg"];
-/** The media type of an image format, for its preview. */
-export const imageMime = (format: string): string => (format === "svg" ? "image/svg+xml" : `image/${format}`);
 
 export const EXPORT_FORMATS: ExportFormat[] = [
   { id: "xml", name: "CircuitJS XML", extensions: ["xml"], mime: "application/xml" },

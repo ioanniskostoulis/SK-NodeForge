@@ -75,7 +75,7 @@ test("the drawing is laid out anew until its labels have the scale it is drawn a
 });
 
 test("Format, Resolution and JPEG quality are the file's", async () => {
-  const png = await drawImage();
+  const png = await drawImage({ dpi: 300 });
   assert.equal(png.drawn.type, "image/png");
   const jpeg = await drawImage({ format: "jpeg", quality: 75, dpi: 600 });
   assert.equal(jpeg.drawn.type, "image/jpeg");

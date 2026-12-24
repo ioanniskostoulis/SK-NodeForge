@@ -157,8 +157,6 @@ export function heatColor(celsius: number): [number, number, number] {
   return stops[stops.length - 1][1];
 }
 
-/** Monospaced stack: SF Mono on macOS, Cascadia / Consolas on Windows. */
-export const MONO = 'ui-monospace, "SF Mono", SFMono-Regular, Menlo, "Cascadia Mono", Consolas, monospace';
 /** Sans for labels on the sheet: easier to read than monospace at small sizes. */
 export const SANS = '-apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
 export const DESIGNATOR_FONT = `600 11px ${SANS}`;
@@ -167,5 +165,3 @@ export const VALUE_FONT = `10.5px ${SANS}`;
 export const designatorFont = (k: number) => `600 ${11 * k}px ${SANS}`;
 export const valueFont = (k: number) => `${10.5 * k}px ${SANS}`;
 export const PIN_FONT = `600 7px ${SANS}`;
-export const READOUT_FONT = `11px ${MONO}`;
-export const READOUT_TITLE_FONT = `600 11.5px ${SANS}`;

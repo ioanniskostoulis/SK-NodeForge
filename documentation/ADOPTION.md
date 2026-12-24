@@ -1,6 +1,6 @@
 # NodeForge adoption of forge-shell
 
-Pinned shell: 2.8.6 (OPEN-152). One row per part: what NodeForge takes from the shell, what it still draws or reads
+One row per part: what NodeForge takes from the shell, what it still draws or reads
 itself, and the card that moves what is left.
 
 ## Frame and desktop

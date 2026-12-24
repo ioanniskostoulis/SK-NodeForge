@@ -1,0 +1,4 @@
+# GitHub's language bar counts the application code only: the build, release and test scripts and the tests are left
+# out of it (linguist-detectable). The files are unchanged and still in the repository.
+scripts/** linguist-detectable=false
+tests/** linguist-detectable=false

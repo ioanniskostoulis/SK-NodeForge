@@ -8,7 +8,7 @@
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 
 import type { SpiceModel } from "../spice/parse";
-import { addInto, CHARGE_TOL, Charge, Device, type DeviceHost, fetlim, K_OVER_Q, limitlog, limvds, T_DEFAULT, T_NOMINAL } from "./device";
+import { addInto, CHARGE_TOL, Charge, Device, type DeviceHost, fetlim, limitlog, limvds, T_DEFAULT } from "./device";
 import { DiodeDevice, type DiodeParams, diodeParams } from "./diode";
 
 export interface VdmosParams {
@@ -530,6 +530,3 @@ export class VdmosDevice extends Device {
     this.body.currents(into);
   }
 }
-
-/** Thermal voltage at the nominal temperature (for display / checks). */
-export const VT_NOMINAL = K_OVER_Q * T_NOMINAL;

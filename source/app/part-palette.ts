@@ -56,20 +56,3 @@ export function paletteParts(draw: DrawItem[]): PalettePart[] {
   return parts;
 }
 
-const normalize = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-
-/** Match all query words and put exact and leading name matches first. */
-export function searchPalette(parts: PalettePart[], query: string): PalettePart[] {
-  const words = normalize(query).split(/\s+/).filter(Boolean);
-  if (!words.length) return [];
-  const ranked = parts.flatMap((part, order) => {
-    const name = normalize(part.name), group = normalize(part.group), className = normalize(part.className);
-    if (!words.every((word) => name.includes(word) || group.includes(word) || className.includes(word))) return [];
-    const phrase = words.join(" ");
-    const score = name === phrase ? 0 : name.startsWith(phrase) ? 1
-      : words.every((word) => name.includes(word)) ? 2 : 3;
-    return [{ part, score, order }];
-  });
-  ranked.sort((a, b) => a.score - b.score || a.order - b.order);
-  return ranked.map(({ part }) => part);
-}

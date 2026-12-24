@@ -3,7 +3,7 @@ import { askToApply as askToApplyChanges, askToSaveAll as askToSaveAllDocuments 
 import type { UnsavedChoice } from "forge-shell/app/dialogs";
 import { forgeApp } from "./profile";
 export { askToSave } from "forge-shell/app/dialogs";
-export type { SaveChoice, UnsavedChoice } from "forge-shell/app/dialogs";
+export type { UnsavedChoice } from "forge-shell/app/dialogs";
 
 export function askToSaveAll(circuits: { name: string; path: string | null }[]): Promise<UnsavedChoice> {
   return askToSaveAllDocuments(circuits, forgeApp.document.plural);

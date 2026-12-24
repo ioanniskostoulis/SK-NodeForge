@@ -20,3 +20,6 @@ tests/components/_*
 
 # forge-shell comes from the npm registry (package.json); never commit a packed shell archive
 *.tgz
+
+# Personal launcher: double-click to run the web app (npm run web).
+tests/web.command

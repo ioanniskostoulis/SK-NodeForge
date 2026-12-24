@@ -59,12 +59,6 @@ export function interpPointPerp(a: GridPoint, b: GridPoint, f: number, g: number
   return pt(Math.floor(a.x * (1 - f) + b.x * f + gs * gx + 0.48), Math.floor(a.y * (1 - f) + b.y * f + gs * gy + 0.48));
 }
 
-export function distance(p1: GridPoint, p2: GridPoint): number {
-  const x = p1.x - p2.x;
-  const y = p1.y - p2.y;
-  return Math.sqrt(x * x + y * y);
-}
-
 export function sign(x: number): number {
   return x < 0 ? -1 : x === 0 ? 0 : 1;
 }

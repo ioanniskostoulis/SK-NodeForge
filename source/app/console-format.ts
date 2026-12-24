@@ -1,7 +1,7 @@
 // Structured console reports keep repeated values aligned at every panel width.
 // Licensed under the GNU General Public License v2 or later. See LICENSE.
 import type { ConsoleResult, ConsoleTable } from "./terminal";
-export { listNumber, numberedTable } from "forge-shell/app/listing";
+export { numberedTable } from "forge-shell/app/listing";
 
 export function formatPartInfo(lines: string[]): ConsoleResult {
   const [heading, ...details] = lines;
