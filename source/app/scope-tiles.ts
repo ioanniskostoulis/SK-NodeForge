@@ -620,7 +620,7 @@ function chipsOf(scope: ScopeRuntime, host: ScopeHost): ScopeChip[] {
   if (timePlot && view.live) {
     const tr = view.trigger;
     const state = !tr.edge ? "off" : shown.get(scope)?.locked ? `${tr.edge > 0 ? "rising" : "falling"} edge` : "waiting for the trace to cross the level";
-    chips.push({ label: "Trigger", on: tr.edge !== 0, width: 48, tip: `Trigger: ${state}. Right-click for the edge, trace and level.`, run: toggle("trigger"), menu: panel("trigger") });
+    chips.push({ label: "Trigger", on: tr.edge !== 0, width: 48, tip: `Trigger (${state}). Its edge, trace and level are in the context menu.`, run: toggle("trigger"), menu: panel("trigger") });
   } else if (timePlot) {
     chips.push({ label: "Live", width: 48, tip: "Show the latest data. Double-click also returns to live view.", run: () => scope.goLive() });
   } else if (fft) {
@@ -713,7 +713,7 @@ function tileOf(scope: ScopeRuntime, host: ScopeHost): ScopeTile {
     get label() {
       const text = shown.get(scope)?.label;
       if (!text) return undefined;
-      return scope.sweep ? { text } : { text, tip: "Plot: time, X-Y or FFT. Click to change.", run: (at: ScopeAnchor) => host.panel(scope, "plot", at.x, at.y, at.top) };
+      return scope.sweep ? { text } : { text, tip: "The plot type (time, XY or FFT).", run: (at: ScopeAnchor) => host.panel(scope, "plot", at.x, at.y, at.top) };
     },
     get cursors() {
       if (!MEASUREMENT_CURSORS || !timePlot()) return undefined;

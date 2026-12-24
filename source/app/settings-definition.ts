@@ -41,9 +41,9 @@ export function exportSections(store?: FigureStore): SettingsSection[] {
   return [
     ...figureOptionSections({ ...figure, key: "figure" }),
     { title: "Circuit", rows: [
-      { kind: "check", key: "figure-designators", label: "Show designators", tip: "Draw each part's designator, such as R1, with its number as a subscript.",
+      { kind: "check", key: "figure-designators", label: "Show designators", tip: "Whether the designators are shown. Numbers in them are set as subscripts.",
         value: () => settings.figureDesignators, set: (next) => updateSettings({ figureDesignators: next }), default: DEFAULTS.figureDesignators },
-      { kind: "check", key: "figure-values", label: "Show values", tip: "Draw each part's value or model beside it.",
+      { kind: "check", key: "figure-values", label: "Show values", tip: "Whether the values are shown. Each value or model is drawn beside its part.",
         value: () => settings.figureValues, set: (next) => updateSettings({ figureValues: next }), default: DEFAULTS.figureValues },
     ] },
   ];

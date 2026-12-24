@@ -156,7 +156,7 @@ export function createScopeMenus(host: ScopeMenusHost): ScopeMenus {
     const cycles = s.measures.has(WHOLE_CYCLES);
     items.push(
       { separator: true, label: "" },
-      { label: "Over whole cycles", checked: cycles, title: "From the first to the last rising crossing in the window, so a part-cycle at either end doesn't bias averages and energy.",
+      { label: "Over whole cycles", checked: cycles, title: "From the first to the last rising crossing, so part cycles do not bias averages.",
         action: () => scopeEdit(() => { if (cycles) s.measures.delete(WHOLE_CYCLES); else s.measures.add(WHOLE_CYCLES); }) },
       { label: s.view.cursors.length === 2 ? "Between cursors A and B" : "Click the plot twice to measure between cursors", checked: s.view.cursors.length === 2 },
     );
@@ -224,7 +224,7 @@ export function createScopeMenus(host: ScopeMenusHost): ScopeMenus {
       ];
     };
     return [
-      { label: "Auto", checked: s.xyAuto, title: "Fit and centre the figure gathered so far. Off: the origin in the middle.", action: () => setXYAuto(s, !s.xyAuto) },
+      { label: "Auto", checked: s.xyAuto, title: "Fit and centre the gathered figure. When off, the origin is in the middle.", action: () => setXYAuto(s, !s.xyAuto) },
       ...axis("X", tx),
       ...axis("Y", ty),
     ];
@@ -366,7 +366,7 @@ export function createScopeMenus(host: ScopeMenusHost): ScopeMenus {
         { label: "Return to live", action: s.view.live ? undefined : () => s.goLive() },
       ] : []),
       { label: "Zoom back", action: s.canNavBack ? () => s.navBack() : undefined },
-      { label: "Fit", key: "Space", title: "Live at its own time per division, every axis automatic. Double-click does the same.", action: () => s.resetView(m.sim.t) },
+      { label: "Fit", key: "Space", title: "Live at its own time per division, all axes automatic, as on double click.", action: () => s.resetView(m.sim.t) },
       ...(MEASUREMENT_CURSORS ? [{ label: "Clear cursors", action: s.view.cursors.length ? () => (s.view.cursors = []) : undefined }] : []),
       { label: "Clear recording", action: () => s.reset() },
       sep,

@@ -130,7 +130,7 @@ export function propertiesSection(ctx: PropertiesContext, e: CircuitElm | null):
         model.toleranceChanged();
         return true;
       }),
-      tip: `Thermal resistance from the case to ambient, mounting included (free air: ${showValue(freeAir, "°C/W")})${model.circuit.options.selfHeating ? "" : ". Enable Self-heating in Circuit to apply it"}`,
+      tip: `Case to ambient thermal resistance (free air ${showValue(freeAir, "°C/W")})${model.circuit.options.selfHeating ? "" : ". Requires Self-heating"}`,
     }));
   }
   // a part that takes power: counted as the circuit's output when marked (the power report)
@@ -311,7 +311,7 @@ function sliderGroup(ctx: PropertiesContext, e: CircuitElm): GroupPart | null {
     } catch (error) { ctx.report("error", (error as Error).message); }
   };
   return {
-    key: SLIDER_GROUP, title: "Slider", folded: true,
+    key: SLIDER_GROUP, title: "Slider",
     rows: [
       choiceRow("Property", String(field.index), fields.map((candidate): Choice => [String(candidate.index), candidate.name]), (value) => { fold.index = Number(value); ctx.redraw(); }),
       ...["Minimum", "Maximum", "Value", "Step"].map((label, index) => numberRow(label, numbers[index], field.unit, { commit: (value) => { typed[index] = plain(value); } })),
@@ -393,7 +393,7 @@ function modelRows(ctx: PropertiesContext, e: CircuitElm, kind: SpiceModelKind):
   if (custom && card) {
     let libraryName = "";
     out.push(
-      textRow("Library name", "", (text) => { libraryName = text.trim(); }, { placeholder: "Model name", tip: "Name this custom model to save it to your model library." }),
+      textRow("Library name", "", (text) => { libraryName = text.trim(); }, { placeholder: "Model name", tip: "The name under which the custom model is saved in the model library." }),
       buttonsRow("save-model", [{
         label: "Save to library",
         onClick: async () => {

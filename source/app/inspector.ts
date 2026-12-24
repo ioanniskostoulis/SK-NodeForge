@@ -334,7 +334,7 @@ export class Inspector {
             this.shown.dot = v;
             updateSettings({ dotSpeed: 10 ** v });
           },
-          tip: "Set animation speed. The largest current sets the reference speed; smaller currents move proportionally slower.",
+          tip: "The animation speed, set by the largest current. Smaller currents move slower.",
         },
       },
       // dots move with conventional current (+ to −) unless electron flow is ticked
@@ -412,7 +412,7 @@ export class Inspector {
       numberRow("Temperature", options.temperature, temperatureSymbol(), {
         show: (celsius) => formatTemperature(celsius), read: (text) => parseTemperature(text), step: 1,
         commit: (v) => this.tryEdit(() => v > -273.15 && (model.setTemperature(v), true)),
-        tip: "Set the temperature of SPICE device models. CircuitJS models follow it in the NodeForge solver only.",
+        tip: "Temperature of the SPICE models. CircuitJS models follow it in NodeForge only.",
       }),
       checkRow("Self-heating", options.selfHeating, (v) => this.edit(() => model.setSelfHeating(v)),
         "Heat devices by the power they dissipate. Applies to SPICE models with a thermal resistance (diode RTH0, VDMOS RTHJC)."),
