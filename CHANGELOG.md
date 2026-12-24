@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.4.0
+
+- On forge-shell 2.9.11. **Settings › Inspector** sets the inspector's side and width, and Settings' pages are in three groups. The inspector and the bottom panel slide in and out as drawers, and the inspector keeps its place when it redraws, folds a section or shows another part. On a new install exports start at 600 dpi (High); a resolution already chosen in **Settings › Export** is kept. Cmd+I shows or hides the inspector from inside an editor too. **Help › Cite and support…** shows how to cite NodeForge.
+- **Routed wire** sits on the toolbar next to **Wire**: it draws a wire with right-angle corners, and keeps its route when moved as a whole. It is hovered and selected along its route, and an end dragged past its corner leaves no old corner behind. A plain wire is drawn straight from one point to the other, and **Draw › Right-angle wires** is gone, as routed wires do its job.
+- **File › Export…** writes the schematic as SVG too, through the export window the other Forge apps share.
+- The splash's schematic and scope pictures are SVG, so they stay sharp on every screen.
+- **New seed** shows the new seed, and **Part details** no longer has a Showing row.
+
 ## 2.3.0
 
 - On forge-shell 2.8.8. Exported schematic labels follow Text size.

@@ -81,5 +81,6 @@
         { "image": "assets/splash/scope.svg", "frame": "none", "alt": "NodeForge's scope on Q1 of the multivibrator: the collector's square wave and the base's charging ramp" }
       ]
     }
-  }
+  },
+  "repository": { "rootExtras": [".gitattributes"] }
 }
