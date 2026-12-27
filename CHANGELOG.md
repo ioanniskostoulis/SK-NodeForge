@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.4.2
+
+- On forge-shell 2.10.1. The bottom panel is now called the console (**View › Show console**).
+- **Settings › Terminal** is now **Settings › Console**, with options to show times, warnings and results in Messages; errors are always listed.
+- The inspector and the console slide in over the stage.
+- Double-clicking the word SETTINGS in the Settings window's title puts the window back at its default size and place.
+- The icons have tighter corners.
+
 ## 2.4.1
 
 - On forge-shell 2.9.13. **Settings › Inspector** offers tree guide styles, and inspector groups start folded.
