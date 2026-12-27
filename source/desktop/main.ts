@@ -8,7 +8,7 @@ import { execFile, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ModelCheckResult, OpenedFile } from "../app/bridge";
 import type { MenuNode } from "../app/menus";
@@ -21,7 +21,7 @@ import { openSplash, SPLASH_STEPS, type SplashElectron, type SplashHandle } from
 import { DesktopWindowState } from "forge-shell/desktop/window-state";
 import { forwardFullScreen } from "forge-shell/desktop/full-screen";
 import { DARK_WINDOW_BACKGROUND, registerTitleBarIpc, usesNativeMenu, windowChrome } from "forge-shell/desktop/title-bar";
-import { documentArguments, readOpenedFiles, WriteApprovals } from "forge-shell/desktop/files";
+import { documentArguments, readOpenedFiles, registerReadPathIpc, WriteApprovals } from "forge-shell/desktop/files";
 import { registerShellMainIpc } from "forge-shell/desktop/ipc-main";
 import { registerUpdater } from "forge-shell/desktop/updater";
 import { registerExportIpc } from "forge-shell/desktop/export-main";
@@ -180,6 +180,12 @@ registerShellMainIpc(ipcMain, shellIpcOptions);
 // File › Open recent follows a circuit renamed in its folder and drops one moved away or deleted; open circuits
 // follow their files too, and a window keeps its right to write one under the new path.
 registerRecentFilesIpc(ipcMain, { file: join(folders.state, "recent-files.json"), approvals: writes });
+// Open recent and the `open` command read a circuit by its full path, and the window that asked may save an .nfg. A
+// `~/` or relative name is left to `console:open`, which resolves it.
+registerReadPathIpc(ipcMain, {
+  approvals: writes, isDocument: (path) => isAbsolute(path) && CIRCUIT_FILE.test(path), read: (path) => readFileSync(path, "utf8"),
+  addRecent: (path) => app.addRecentDocument(path),
+});
 // Exports (CircuitJS XML and text, SPICE, scope CSV): the shell's export dialog, folder dialog and guarded binary
 // writes; an export never writes a circuit file or an original.
 const exportIpc = registerExportIpc(ipcMain, {
